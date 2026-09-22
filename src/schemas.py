@@ -1,0 +1,72 @@
+"""
+Data models for the agent's action planning (State schema for LangGraph).
+
+Defines the structured output the Brain (LLM) must produce, and the
+graph's shared State that flows between nodes.
+"""
+
+from enum import Enum
+
+from pydantic import BaseModel, Field
+
+
+class StepType(str, Enum):
+    """
+    The vocabulary of actions the agent's Hands (PyAutoGUI) can execute.
+
+    Each value corresponds to a concrete, executable action in later
+    modules. Kept intentionally small and closed (not open-ended strings)
+    so downstream code can safely branch on it.
+    """
+
+    NAVIGATE = "navigate"
+    TYPE_TEXT = "type_text"
+    CLICK = "click"
+    READ_SCREEN = "read_screen"
+    SPEAK = "speak"
+
+
+class ActionStep(BaseModel):
+    """
+    A single, executable step within an action plan.
+
+    Attributes:
+        step_type: The category of action to perform.
+        description: Human-readable summary of the step, useful for
+            logging, debugging, and TTS narration.
+        target: The concrete parameter for this step (e.g. a URL to
+            navigate to, text to type, or an element to click). Empty
+            string for steps that don't require one (e.g. read_screen).
+    """
+
+    step_type: StepType
+    description: str
+    target: str = ""
+
+
+class ActionPlan(BaseModel):
+    """
+    A complete, ordered plan of steps to accomplish a user's task.
+
+    Attributes:
+        goal: A short restatement of the user's original task, for
+            traceability and logging.
+        steps: The ordered list of steps the agent will execute.
+    """
+
+    goal: str
+    steps: list[ActionStep] = Field(default_factory=list)
+
+
+class AgentState(BaseModel):
+    """
+    The shared state that flows through the LangGraph graph.
+
+    Attributes:
+        task: The raw text task received from the user.
+        plan: The structured action plan produced by the Brain node.
+            None until the planning node has run.
+    """
+
+    task: str
+    plan: ActionPlan | None = None
