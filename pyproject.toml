@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentic-multimodal-desktop-assistant"
+version = "0.1.0"
+description = "A multimodal AI agent that autonomously operates the user's computer via voice, vision, and action."
+requires-python = "==3.11.*"
+dependencies = [
+    "langgraph~=1.2.0",
+    "langchain-groq~=1.1.0",
+    "python-dotenv~=1.2.0",
+    "pydantic~=2.13.0",
+]
+
+[tool.black]
+line-length = 88
+target-version = ["py311"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
