@@ -1,0 +1,158 @@
+"""
+LangGraph graph definition for the vision-based element-locating step.
+
+Builds a minimal graph with a single Node that locates a described UI
+element within a screenshot using a Gemini vision-capable LLM, returning
+its pixel coordinates.
+"""
+
+import base64
+import os
+
+from dotenv import load_dotenv
+from langchain_core.messages import HumanMessage
+from langchain_core.runnables import Runnable
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langgraph.graph import END, StateGraph
+from PIL import Image
+
+from agent.settings import EYES_MODEL
+from agent.vision_schemas import VisionState, VisualTarget
+
+load_dotenv()
+
+_SYSTEM_PROMPT = (
+    "You are the vision module of a desktop automation agent. Given a "
+    "screenshot and a plain-language description of a UI element, "
+    "locate that element in the image.\n\n"
+    "Return coordinates on a normalized 0-1000 scale for both axes, "
+    "where (0, 0) is the top-left corner and (1000, 1000) is the "
+    "bottom-right corner of the image, regardless of its actual pixel "
+    "dimensions. Point to the visual center of the element.\n\n"
+    "If the described element is not visible anywhere in the "
+    "screenshot, set found to false and explain what you see instead."
+)
+
+
+def _get_llm() -> Runnable:
+    """
+    Creates the Gemini-backed LLM configured for structured output.
+
+    Returns:
+        A ChatGoogleGenerativeAI instance bound to the VisualTarget
+        schema, so its responses are parsed and validated as
+        VisualTarget instances.
+
+    Raises:
+        ValueError: If the GOOGLE_API_KEY environment variable is not set.
+    """
+    api_key = os.getenv("GOOGLE_API_KEY")
+    if not api_key:
+        raise ValueError("GOOGLE_API_KEY is not set. Add it to your .env file.")
+
+    llm = ChatGoogleGenerativeAI(
+        model=EYES_MODEL, google_api_key=api_key, temperature=0
+    )
+    return llm.with_structured_output(VisualTarget)
+
+
+def _normalized_to_pixels(
+    norm_x: int, norm_y: int, width: int, height: int
+) -> tuple[int, int]:
+    """
+    Converts Gemini's 0-1000 normalized coordinates to real pixel coordinates.
+
+    Args:
+        norm_x: X coordinate on a 0-1000 scale.
+        norm_y: Y coordinate on a 0-1000 scale.
+        width: Actual width of the source image, in pixels.
+        height: Actual height of the source image, in pixels.
+
+    Returns:
+        The (x, y) pixel coordinates within the original image.
+    """
+    pixel_x = round((norm_x / 1000) * width)
+    pixel_y = round((norm_y / 1000) * height)
+    return pixel_x, pixel_y
+
+
+def _image_to_data_uri(image_path: str) -> str:
+    """
+    Reads an image file and encodes it as a base64 data URI.
+
+    Args:
+        image_path: Filesystem path to the image file.
+
+    Returns:
+        A data URI string (e.g. "data:image/png;base64,...") suitable
+        for passing as image_url in a multimodal message.
+
+    Raises:
+        ValueError: If the image format cannot be determined.
+    """
+    with Image.open(image_path) as img:
+        image_format = img.format
+
+    if image_format is None:
+        raise ValueError(f"Could not determine image format for: {image_path}")
+
+    mime_type = f"image/{image_format.lower()}"
+
+    with open(image_path, "rb") as f:
+        encoded = base64.b64encode(f.read()).decode("utf-8")
+
+    return f"data:{mime_type};base64,{encoded}"
+
+
+def locate_element(state: VisionState) -> VisionState:
+    """
+    Node: locates a described UI element within a screenshot.
+
+    Args:
+        state: The current graph state, containing the screenshot path
+            and the target description.
+
+    Returns:
+        The updated state, with `result` populated. Coordinates in the
+        result are converted to real pixel space before being returned.
+    """
+    with Image.open(state.image_path) as img:
+        width, height = img.size
+
+    data_uri = _image_to_data_uri(state.image_path)
+
+    structured_llm = _get_llm()
+    message = HumanMessage(
+        content=[
+            {"type": "text", "text": state.target_description},
+            {"type": "image_url", "image_url": data_uri},
+        ]
+    )
+    result = structured_llm.invoke([("system", _SYSTEM_PROMPT), message])
+
+    if result.found and result.x is not None and result.y is not None:
+        pixel_x, pixel_y = _normalized_to_pixels(result.x, result.y, width, height)
+        result = VisualTarget(
+            found=True, x=pixel_x, y=pixel_y, reasoning=result.reasoning
+        )
+
+    return VisionState(
+        image_path=state.image_path,
+        target_description=state.target_description,
+        result=result,
+    )
+
+
+def build_graph():
+    """
+    Assembles and compiles the element-location graph.
+
+    Returns:
+        A compiled LangGraph graph ready to be invoked with a VisionState
+        (or a dict with "image_path" and "target_description" keys).
+    """
+    graph = StateGraph(VisionState)
+    graph.add_node("locate_element", locate_element)
+    graph.set_entry_point("locate_element")
+    graph.add_edge("locate_element", END)
+    return graph.compile()
