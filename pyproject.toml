@@ -27,5 +27,5 @@ target-version = "py311"
 testpaths = ["tests"]
 
 [tool.setuptools.packages.find]
-where = ["."]
-include = ["src*", "config*"]
+where = ["src"]
+include = ["agent*"]

@@ -7,4 +7,3 @@ without touching business logic.
 """
 
 BRAIN_MODEL = "openai/gpt-oss-120b"
-EYES_MODEL = "gemini-2.5-flash"
