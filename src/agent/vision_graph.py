@@ -51,7 +51,10 @@ def _get_llm() -> Runnable:
         raise ValueError("GOOGLE_API_KEY is not set. Add it to your .env file.")
 
     llm = ChatGoogleGenerativeAI(
-        model=EYES_MODEL, google_api_key=api_key, temperature=0
+        model=EYES_MODEL,
+        google_api_key=api_key,
+        thinking_level="low",
+        max_retries=1,
     )
     return llm.with_structured_output(VisualTarget)
 
