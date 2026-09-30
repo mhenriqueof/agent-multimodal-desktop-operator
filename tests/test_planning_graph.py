@@ -2,11 +2,11 @@
 
 from unittest.mock import MagicMock, patch
 
-from src.graph import create_action_plan
-from src.schemas import ActionPlan, ActionStep, AgentState, StepType
+from agent.planning_graph import create_action_plan
+from agent.planning_schemas import ActionPlan, ActionStep, AgentState, StepType
 
 
-@patch("src.graph._get_llm")
+@patch("agent.planning_graph._get_llm")
 def test_create_action_plan_preserves_task_and_sets_plan(mock_get_llm):
     """The Node should keep the original task and attach the LLM's plan."""
     # Arrange: build a fake plan the "LLM" will pretend to return.

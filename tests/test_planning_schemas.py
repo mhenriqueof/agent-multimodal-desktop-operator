@@ -1,9 +1,9 @@
-"""Tests for the agent's Pydantic schemas."""
+"""Tests for the agent's planning Pydantic schemas."""
 
 import pytest
 from pydantic import ValidationError
 
-from src.schemas import ActionPlan, ActionStep, AgentState, StepType
+from agent.planning_schemas import ActionPlan, ActionStep, AgentState, StepType
 
 
 def test_action_step_accepts_valid_step_type():

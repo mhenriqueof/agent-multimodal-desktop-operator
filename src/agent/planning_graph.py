@@ -13,8 +13,8 @@ from langchain_groq import ChatGroq
 from langgraph.graph import END, StateGraph
 from pydantic import SecretStr
 
-from config.settings import BRAIN_MODEL
-from src.schemas import ActionPlan, AgentState
+from agent.planning_schemas import ActionPlan, AgentState
+from agent.settings import BRAIN_MODEL
 
 load_dotenv()
 
