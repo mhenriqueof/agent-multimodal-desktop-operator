@@ -7,4 +7,4 @@ without touching business logic.
 """
 
 BRAIN_MODEL = "openai/gpt-oss-120b"
-EYES_MODEL = "gemini-3.8-flash"
+EYES_MODEL = "qwen/qwen3.8-27b"
