@@ -12,7 +12,7 @@ from agent.vision_graph import (
 )
 from agent.vision_schemas import VisionState, VisualTarget
 
-SCREENSHOT = "tests/fixtures/sample_screenshot.png"
+SCREENSHOT = "tests/fixtures/sample_screenshot_home.png"
 
 
 def test_normalized_to_pixels_maps_corners_and_center():
