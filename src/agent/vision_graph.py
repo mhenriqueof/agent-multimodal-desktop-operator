@@ -12,9 +12,10 @@ import os
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import Runnable
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_groq import ChatGroq
 from langgraph.graph import END, StateGraph
 from PIL import Image
+from pydantic import SecretStr
 
 from agent.settings import EYES_MODEL
 from agent.vision_schemas import VisionState, VisualTarget
@@ -36,26 +37,20 @@ _SYSTEM_PROMPT = (
 
 def _get_llm() -> Runnable:
     """
-    Creates the Gemini-backed LLM configured for structured output.
+    Creates the Groq-backed LLM configured for structured output.
 
     Returns:
-        A ChatGoogleGenerativeAI instance bound to the VisualTarget
-        schema, so its responses are parsed and validated as
-        VisualTarget instances.
+        A ChatGroq instance bound to the VisualTarget schema, so its
+        responses are parsed and validated as VisualTarget instances.
 
     Raises:
-        ValueError: If the GOOGLE_API_KEY environment variable is not set.
+        ValueError: If the GROQ_API_KEY environment variable is not set.
     """
-    api_key = os.getenv("GOOGLE_API_KEY")
+    api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
-        raise ValueError("GOOGLE_API_KEY is not set. Add it to your .env file.")
+        raise ValueError("GROQ_API_KEY is not set. Add it to your .env file.")
 
-    llm = ChatGoogleGenerativeAI(
-        model=EYES_MODEL,
-        google_api_key=api_key,
-        thinking_level="low",
-        max_retries=1,
-    )
+    llm = ChatGroq(model=EYES_MODEL, api_key=SecretStr(api_key))
     return llm.with_structured_output(VisualTarget)
 
 
@@ -128,10 +123,11 @@ def locate_element(state: VisionState) -> VisionState:
     message = HumanMessage(
         content=[
             {"type": "text", "text": state.target_description},
-            {"type": "image_url", "image_url": data_uri},
+            {"type": "image_url", "image_url": {"url": data_uri}},
         ]
     )
     result = structured_llm.invoke([("system", _SYSTEM_PROMPT), message])
+    print(result.x, result.y)
 
     if result.found and result.x is not None and result.y is not None:
         pixel_x, pixel_y = _normalized_to_pixels(result.x, result.y, width, height)
