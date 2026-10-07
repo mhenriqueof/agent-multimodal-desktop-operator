@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from agent.vision_graph import (
+    _get_client,
     _image_to_data_uri,
     _normalized_to_pixels,
     build_graph,
@@ -13,6 +14,21 @@ from agent.vision_graph import (
 from agent.vision_schemas import VisionState, VisualTarget
 
 SCREENSHOT = "tests/fixtures/sample_screenshot_home.png"
+
+
+def test_get_client_raises_without_api_key(monkeypatch):
+    """A missing key must fail loudly, not send an unauthenticated request."""
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    with pytest.raises(ValueError):
+        _get_client()
+
+
+def test_get_client_targets_openrouter_without_retries(monkeypatch):
+    """The client must point at OpenRouter and must not retry on its own."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    client = _get_client()
+    assert "openrouter.ai" in str(client.base_url)
+    assert client.max_retries == 0
 
 
 def test_normalized_to_pixels_maps_corners_and_center():
