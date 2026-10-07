@@ -14,10 +14,15 @@ from langchain_core.messages import HumanMessage
 from langchain_core.runnables import Runnable
 from langchain_groq import ChatGroq
 from langgraph.graph import END, StateGraph
+from openai import OpenAI
 from PIL import Image
 from pydantic import SecretStr
 
-from agent.settings import EYES_MODEL
+from agent.settings import (
+    EYES_MODEL,
+    EYES_REQUEST_TIMEOUT_SECONDS,
+    OPENROUTER_BASE_URL,
+)
 from agent.vision_schemas import VisionState, VisualTarget
 
 load_dotenv()
@@ -33,6 +38,31 @@ _SYSTEM_PROMPT = (
     "If the described element is not visible anywhere in the "
     "screenshot, set found to false and explain what you see instead."
 )
+
+
+def _get_client() -> OpenAI:
+    """
+    Creates the OpenAI-compatible client pointed at OpenRouter.
+
+    Automatic retries are disabled so that failures surface immediately;
+    retry and fallback policy belongs to the caller, not the client.
+
+    Returns:
+        An OpenAI client configured for OpenRouter.
+
+    Raises:
+        ValueError: If the OPENROUTER_API_KEY environment variable is not set.
+    """
+    api_key = os.getenv("OPENROUTER_API_KEY")
+    if not api_key:
+        raise ValueError("OPENROUTER_API_KEY is not set. Add it to your .env file.")
+
+    return OpenAI(
+        base_url=OPENROUTER_BASE_URL,
+        api_key=api_key,
+        timeout=EYES_REQUEST_TIMEOUT_SECONDS,
+        max_retries=0,
+    )
 
 
 def _get_llm() -> Runnable:
