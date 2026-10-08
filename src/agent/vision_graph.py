@@ -8,6 +8,7 @@ its pixel coordinates.
 
 import base64
 import os
+import re
 
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
@@ -16,7 +17,7 @@ from langchain_groq import ChatGroq
 from langgraph.graph import END, StateGraph
 from openai import OpenAI, OpenAIError
 from PIL import Image
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
 from agent.settings import (
     EYES_MAX_COMPLETION_TOKENS,
@@ -27,8 +28,6 @@ from agent.settings import (
 from agent.vision_schemas import VisionState, VisualTarget
 
 load_dotenv()
-
-
 
 
 class VisionError(Exception):
@@ -95,6 +94,34 @@ _SYSTEM_PROMPT = (
     "If the described element is not visible anywhere in the "
     "screenshot, set found to false and explain what you see instead."
 )
+
+
+def _parse_target(raw_reply: str) -> VisualTarget:
+    """
+    Extracts and validates the JSON object in the model's raw reply.
+
+    The match runs from the first "{" to the last "}", so the reply
+    must not contain stray braces outside the JSON object.
+
+    Args:
+        raw_reply: The model's raw text reply.
+
+    Returns:
+        The validated VisualTarget, still in the model's 0-1000
+        normalized coordinates.
+
+    Raises:
+        VisionError: If no JSON object is found, or it does not match
+            the VisualTarget schema.
+    """
+    match = re.search(r"\{.*\}", raw_reply, re.DOTALL)
+    if match is None:
+        raise VisionError(f"No JSON object in vision reply: {raw_reply[:200]!r}")
+
+    try:
+        return VisualTarget.model_validate_json(match.group(0))
+    except ValidationError as error:
+        raise VisionError(f"Vision reply failed validation: {error}") from error
 
 
 def _get_client() -> OpenAI:
