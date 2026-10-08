@@ -1,6 +1,5 @@
 """Tests for the vision element-locating graph."""
 
-
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -11,6 +10,7 @@ from agent.vision_graph import (
     _get_client,
     _image_to_data_uri,
     _normalized_to_pixels,
+    _parse_target,
     _request_reply,
     build_graph,
     locate_element,
@@ -173,3 +173,29 @@ def test_request_reply_rejects_empty_content():
     client = _fake_client(choices=[_choice("", finish_reason="length")])
     with pytest.raises(VisionError, match="length"):
         _request_reply(client, "data:image/png;base64,x", "button")
+
+
+def test_parse_target_reads_found_element():
+    target = _parse_target('{"found": true, "x": 476, "y": 130, "reasoning": "bar"}')
+    assert (target.found, target.x, target.y) == (True, 476, 130)
+
+
+def test_parse_target_accepts_null_coordinates_when_not_found():
+    target = _parse_target('{"found": false, "x": null, "y": null, "reasoning": "no"}')
+    assert target.found is False
+    assert target.x is None
+
+
+def test_parse_target_ignores_text_around_the_json():
+    target = _parse_target('Sure!\n{"found": false, "reasoning": "no"}\nDone.')
+    assert target.found is False
+
+
+def test_parse_target_rejects_reply_without_json():
+    with pytest.raises(VisionError):
+        _parse_target("I could not find it.")
+
+
+def test_parse_target_rejects_wrong_schema():
+    with pytest.raises(VisionError):
+        _parse_target('{"found": "maybe"}')
