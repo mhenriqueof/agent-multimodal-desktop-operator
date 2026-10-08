@@ -91,8 +91,12 @@ _SYSTEM_PROMPT = (
     "where (0, 0) is the top-left corner and (1000, 1000) is the "
     "bottom-right corner of the image, regardless of its actual pixel "
     "dimensions. Point to the visual center of the element.\n\n"
+    "Reply with ONLY a JSON object, no other text, in this shape: "
+    '{"found": true, "x": 500, "y": 500, "reasoning": "..."}. '
+    "In 'reasoning', briefly describe what you see at that location. "
     "If the described element is not visible anywhere in the "
-    "screenshot, set found to false and explain what you see instead."
+    'screenshot, reply with {"found": false, "x": null, "y": null, '
+    '"reasoning": "..."} and explain what you see instead.'
 )
 
 
