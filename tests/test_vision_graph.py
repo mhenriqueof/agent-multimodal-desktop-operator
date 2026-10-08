@@ -1,13 +1,17 @@
 """Tests for the vision element-locating graph."""
 
+
 from unittest.mock import MagicMock, patch
 
 import pytest
+from openai import OpenAIError
 
 from agent.vision_graph import (
+    VisionError,
     _get_client,
     _image_to_data_uri,
     _normalized_to_pixels,
+    _request_reply,
     build_graph,
     locate_element,
 )
@@ -127,12 +131,45 @@ def test_build_graph_runs_end_to_end(mock_get_llm):
     assert output["result"].found is True
 
 
-def test_get_llm_raises_without_api_key(monkeypatch):
-    """A missing GOOGLE_API_KEY should fail fast with a clear message,
-    not surface later as an obscure SDK error."""
-    from agent.vision_graph import _get_llm
+def _fake_client(*, choices=None, side_effect=None) -> MagicMock:
+    client = MagicMock()
+    create = client.chat.completions.create
+    if side_effect is not None:
+        create.side_effect = side_effect
+    else:
+        create.return_value.choices = choices
+    return client
 
-    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
 
-    with pytest.raises(ValueError, match="GOOGLE_API_KEY"):
-        _get_llm()
+def _choice(content, finish_reason="stop") -> MagicMock:
+    choice = MagicMock()
+    choice.message.content = content
+    choice.finish_reason = finish_reason
+    return choice
+
+
+def test_request_reply_returns_model_text():
+    client = _fake_client(choices=[_choice('{"found": false}')])
+    assert _request_reply(client, "data:image/png;base64,x", "button") == (
+        '{"found": false}'
+    )
+
+
+def test_request_reply_wraps_sdk_errors():
+    client = _fake_client(side_effect=OpenAIError("boom"))
+    with pytest.raises(VisionError):
+        _request_reply(client, "data:image/png;base64,x", "button")
+
+
+def test_request_reply_rejects_response_without_choices():
+    """Covers the HTTP 200 with an error body seen from Nvidia."""
+    client = _fake_client(choices=[])
+    with pytest.raises(VisionError):
+        _request_reply(client, "data:image/png;base64,x", "button")
+
+
+def test_request_reply_rejects_empty_content():
+    """Covers the empty reply seen when reasoning ate the token budget."""
+    client = _fake_client(choices=[_choice("", finish_reason="length")])
+    with pytest.raises(VisionError, match="length"):
+        _request_reply(client, "data:image/png;base64,x", "button")
