@@ -2,7 +2,7 @@
 LangGraph graph definition for the vision-based element-locating step.
 
 Builds a minimal graph with a single Node that locates a described UI
-element within a screenshot using a Gemini vision-capable LLM, returning
+element within a screenshot using a vision-capable LLM, returning
 its pixel coordinates.
 """
 
@@ -11,13 +11,10 @@ import os
 import re
 
 from dotenv import load_dotenv
-from langchain_core.messages import HumanMessage
-from langchain_core.runnables import Runnable
-from langchain_groq import ChatGroq
 from langgraph.graph import END, StateGraph
 from openai import OpenAI, OpenAIError
 from PIL import Image
-from pydantic import SecretStr, ValidationError
+from pydantic import ValidationError
 
 from agent.settings import (
     EYES_MAX_COMPLETION_TOKENS,
@@ -153,30 +150,11 @@ def _get_client() -> OpenAI:
     )
 
 
-def _get_llm() -> Runnable:
-    """
-    Creates the Groq-backed LLM configured for structured output.
-
-    Returns:
-        A ChatGroq instance bound to the VisualTarget schema, so its
-        responses are parsed and validated as VisualTarget instances.
-
-    Raises:
-        ValueError: If the GROQ_API_KEY environment variable is not set.
-    """
-    api_key = os.getenv("GROQ_API_KEY")
-    if not api_key:
-        raise ValueError("GROQ_API_KEY is not set. Add it to your .env file.")
-
-    llm = ChatGroq(model=EYES_MODEL, api_key=SecretStr(api_key))
-    return llm.with_structured_output(VisualTarget)
-
-
 def _normalized_to_pixels(
     norm_x: int, norm_y: int, width: int, height: int
 ) -> tuple[int, int]:
     """
-    Converts Gemini's 0-1000 normalized coordinates to real pixel coordinates.
+    Converts the model's 0-1000 normalized coordinates to real pixel coordinates.
 
     Args:
         norm_x: X coordinate on a 0-1000 scale.
@@ -231,21 +209,16 @@ def locate_element(state: VisionState) -> VisionState:
     Returns:
         The updated state, with `result` populated. Coordinates in the
         result are converted to real pixel space before being returned.
+
+    Raises:
+        VisionError: If the vision request fails or its reply is unusable.
     """
     with Image.open(state.image_path) as img:
         width, height = img.size
 
     data_uri = _image_to_data_uri(state.image_path)
-
-    structured_llm = _get_llm()
-    message = HumanMessage(
-        content=[
-            {"type": "text", "text": state.target_description},
-            {"type": "image_url", "image_url": {"url": data_uri}},
-        ]
-    )
-    result = structured_llm.invoke([("system", _SYSTEM_PROMPT), message])
-    print(result.x, result.y)
+    raw_reply = _request_reply(_get_client(), data_uri, state.target_description)
+    result = _parse_target(raw_reply)
 
     if result.found and result.x is not None and result.y is not None:
         pixel_x, pixel_y = _normalized_to_pixels(result.x, result.y, width, height)

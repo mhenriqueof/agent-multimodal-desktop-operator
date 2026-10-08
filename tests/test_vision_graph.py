@@ -1,5 +1,6 @@
 """Tests for the vision element-locating graph."""
 
+import json
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -15,7 +16,7 @@ from agent.vision_graph import (
     build_graph,
     locate_element,
 )
-from agent.vision_schemas import VisionState, VisualTarget
+from agent.vision_schemas import VisionState
 
 SCREENSHOT = "tests/fixtures/sample_screenshot_home.png"
 
@@ -55,15 +56,14 @@ def test_image_to_data_uri_detects_format_from_content():
     assert data_uri.startswith("data:image/png;base64,")
 
 
-@patch("agent.vision_graph._get_llm")
-def test_locate_element_converts_found_coordinates_to_pixels(mock_get_llm):
-    """When found, the Node must convert Gemini's normalized coordinates
-    into pixels before returning them."""
-    mock_structured_llm = MagicMock()
-    mock_structured_llm.invoke.return_value = VisualTarget(
-        found=True, x=500, y=500, reasoning="Found the search bar."
+@patch("agent.vision_graph._request_reply")
+@patch("agent.vision_graph._get_client")
+def test_locate_element_converts_found_coordinates_to_pixels(_client, mock_reply):
+    """When found, the Node must convert the model's normalized
+    coordinates into pixels before returning them."""
+    mock_reply.return_value = json.dumps(
+        {"found": True, "x": 500, "y": 500, "reasoning": "Found the search bar."}
     )
-    mock_get_llm.return_value = mock_structured_llm
 
     state = VisionState(image_path=SCREENSHOT, target_description="the search bar")
 
@@ -75,15 +75,14 @@ def test_locate_element_converts_found_coordinates_to_pixels(mock_get_llm):
     assert result_state.result.y == 540
 
 
-@patch("agent.vision_graph._get_llm")
-def test_locate_element_skips_conversion_when_not_found(mock_get_llm):
+@patch("agent.vision_graph._request_reply")
+@patch("agent.vision_graph._get_client")
+def test_locate_element_skips_conversion_when_not_found(_client, mock_reply):
     """A not-found result has no coordinates, so conversion must be
     skipped instead of crashing on None."""
-    mock_structured_llm = MagicMock()
-    mock_structured_llm.invoke.return_value = VisualTarget(
-        found=False, reasoning="No such button visible."
+    mock_reply.return_value = json.dumps(
+        {"found": False, "x": None, "y": None, "reasoning": "No such button."}
     )
-    mock_get_llm.return_value = mock_structured_llm
 
     state = VisionState(image_path=SCREENSHOT, target_description="a missing button")
 
@@ -95,15 +94,14 @@ def test_locate_element_skips_conversion_when_not_found(mock_get_llm):
     assert result_state.result.y is None
 
 
-@patch("agent.vision_graph._get_llm")
-def test_locate_element_preserves_input_fields(mock_get_llm):
+@patch("agent.vision_graph._request_reply")
+@patch("agent.vision_graph._get_client")
+def test_locate_element_preserves_input_fields(_client, mock_reply):
     """The Node should return the original image path and description
     untouched, adding only the result."""
-    mock_structured_llm = MagicMock()
-    mock_structured_llm.invoke.return_value = VisualTarget(
-        found=False, reasoning="Nothing found."
+    mock_reply.return_value = json.dumps(
+        {"found": False, "x": None, "y": None, "reasoning": "Nothing found."}
     )
-    mock_get_llm.return_value = mock_structured_llm
 
     state = VisionState(image_path=SCREENSHOT, target_description="the cart icon")
 
@@ -113,15 +111,14 @@ def test_locate_element_preserves_input_fields(mock_get_llm):
     assert result_state.target_description == "the cart icon"
 
 
-@patch("agent.vision_graph._get_llm")
-def test_build_graph_runs_end_to_end(mock_get_llm):
+@patch("agent.vision_graph._request_reply")
+@patch("agent.vision_graph._get_client")
+def test_build_graph_runs_end_to_end(_client, mock_reply):
     """The compiled graph should accept a plain dict and return the
     located result."""
-    mock_structured_llm = MagicMock()
-    mock_structured_llm.invoke.return_value = VisualTarget(
-        found=True, x=100, y=100, reasoning="Found the logo."
+    mock_reply.return_value = json.dumps(
+        {"found": True, "x": 100, "y": 100, "reasoning": "Found the logo."}
     )
-    mock_get_llm.return_value = mock_structured_llm
 
     graph = build_graph()
     output = graph.invoke(
