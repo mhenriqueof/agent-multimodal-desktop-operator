@@ -14,11 +14,12 @@ from langchain_core.messages import HumanMessage
 from langchain_core.runnables import Runnable
 from langchain_groq import ChatGroq
 from langgraph.graph import END, StateGraph
-from openai import OpenAI
+from openai import OpenAI, OpenAIError
 from PIL import Image
 from pydantic import SecretStr
 
 from agent.settings import (
+    EYES_MAX_COMPLETION_TOKENS,
     EYES_MODEL,
     EYES_REQUEST_TIMEOUT_SECONDS,
     OPENROUTER_BASE_URL,
@@ -26,6 +27,62 @@ from agent.settings import (
 from agent.vision_schemas import VisionState, VisualTarget
 
 load_dotenv()
+
+
+
+
+class VisionError(Exception):
+    """Raised when the vision model call fails or returns no usable reply."""
+
+
+def _request_reply(client: OpenAI, data_uri: str, target_description: str) -> str:
+    """
+    Sends the screenshot and target description to the vision model.
+
+    Args:
+        client: The OpenAI-compatible client pointed at OpenRouter.
+        data_uri: The screenshot encoded as a base64 data URI.
+        target_description: Plain-language description of the element.
+
+    Returns:
+        The model's raw text reply.
+
+    Raises:
+        VisionError: If the request fails, the response has no choices
+            (some providers return HTTP 200 with an error body), or the
+            reply text is empty.
+    """
+    try:
+        response = client.chat.completions.create(
+            model=EYES_MODEL,
+            temperature=0,
+            max_tokens=EYES_MAX_COMPLETION_TOKENS,
+            messages=[
+                {"role": "system", "content": _SYSTEM_PROMPT},
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": target_description},
+                        {"type": "image_url", "image_url": {"url": data_uri}},
+                    ],
+                },
+            ],
+        )
+    except OpenAIError as error:
+        raise VisionError(f"Vision request failed: {error}") from error
+
+    if not response.choices:
+        raise VisionError(f"Vision response contained no choices: {response}")
+
+    choice = response.choices[0]
+    content = choice.message.content
+    if not content or not content.strip():
+        raise VisionError(
+            f"Vision model returned an empty reply "
+            f"(finish_reason={choice.finish_reason})."
+        )
+    return content
+
 
 _SYSTEM_PROMPT = (
     "You are the vision module of a desktop automation agent. Given a "
