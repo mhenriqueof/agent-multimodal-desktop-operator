@@ -1,9 +1,8 @@
 """
 LangGraph graph definition for the vision-based element-locating step.
 
-Builds a minimal graph with a single Node that locates a described UI
-element within a screenshot using a vision-capable LLM, returning
-its pixel coordinates.
+Builds a minimal graph with a single Node that locates a described UI element
+within a screenshot using a vision-capable LLM, returning its pixel coordinates.
 """
 
 import base64
@@ -26,60 +25,6 @@ from agent.vision_schemas import VisionState, VisualTarget
 
 load_dotenv()
 
-
-class VisionError(Exception):
-    """Raised when the vision model call fails or returns no usable reply."""
-
-
-def _request_reply(client: OpenAI, data_uri: str, target_description: str) -> str:
-    """
-    Sends the screenshot and target description to the vision model.
-
-    Args:
-        client: The OpenAI-compatible client pointed at OpenRouter.
-        data_uri: The screenshot encoded as a base64 data URI.
-        target_description: Plain-language description of the element.
-
-    Returns:
-        The model's raw text reply.
-
-    Raises:
-        VisionError: If the request fails, the response has no choices
-            (some providers return HTTP 200 with an error body), or the
-            reply text is empty.
-    """
-    try:
-        response = client.chat.completions.create(
-            model=EYES_MODEL,
-            temperature=0,
-            max_tokens=EYES_MAX_COMPLETION_TOKENS,
-            messages=[
-                {"role": "system", "content": _SYSTEM_PROMPT},
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": target_description},
-                        {"type": "image_url", "image_url": {"url": data_uri}},
-                    ],
-                },
-            ],
-        )
-    except OpenAIError as error:
-        raise VisionError(f"Vision request failed: {error}") from error
-
-    if not response.choices:
-        raise VisionError(f"Vision response contained no choices: {response}")
-
-    choice = response.choices[0]
-    content = choice.message.content
-    if not content or not content.strip():
-        raise VisionError(
-            f"Vision model returned an empty reply "
-            f"(finish_reason={choice.finish_reason})."
-        )
-    return content
-
-
 _SYSTEM_PROMPT = (
     "You are the vision module of a desktop automation agent. Given a "
     "screenshot and a plain-language description of a UI element, "
@@ -97,32 +42,8 @@ _SYSTEM_PROMPT = (
 )
 
 
-def _parse_target(raw_reply: str) -> VisualTarget:
-    """
-    Extracts and validates the JSON object in the model's raw reply.
-
-    The match runs from the first "{" to the last "}", so the reply
-    must not contain stray braces outside the JSON object.
-
-    Args:
-        raw_reply: The model's raw text reply.
-
-    Returns:
-        The validated VisualTarget, still in the model's 0-1000
-        normalized coordinates.
-
-    Raises:
-        VisionError: If no JSON object is found, or it does not match
-            the VisualTarget schema.
-    """
-    match = re.search(r"\{.*\}", raw_reply, re.DOTALL)
-    if match is None:
-        raise VisionError(f"No JSON object in vision reply: {raw_reply[:200]!r}")
-
-    try:
-        return VisualTarget.model_validate_json(match.group(0))
-    except ValidationError as error:
-        raise VisionError(f"Vision reply failed validation: {error}") from error
+class VisionError(Exception):
+    """Raised when the vision model call fails or returns no usable reply."""
 
 
 def _get_client() -> OpenAI:
@@ -196,6 +117,83 @@ def _image_to_data_uri(image_path: str) -> str:
         encoded = base64.b64encode(f.read()).decode("utf-8")
 
     return f"data:{mime_type};base64,{encoded}"
+
+
+def _request_reply(client: OpenAI, data_uri: str, target_description: str) -> str:
+    """
+    Sends the screenshot and target description to the vision model.
+
+    Args:
+        client: The OpenAI-compatible client pointed at OpenRouter.
+        data_uri: The screenshot encoded as a base64 data URI.
+        target_description: Plain-language description of the element.
+
+    Returns:
+        The model's raw text reply.
+
+    Raises:
+        VisionError: If the request fails, the response has no choices
+            (some providers return HTTP 200 with an error body), or the
+            reply text is empty.
+    """
+    try:
+        response = client.chat.completions.create(
+            model=EYES_MODEL,
+            temperature=0,
+            max_tokens=EYES_MAX_COMPLETION_TOKENS,
+            messages=[
+                {"role": "system", "content": _SYSTEM_PROMPT},
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": target_description},
+                        {"type": "image_url", "image_url": {"url": data_uri}},
+                    ],
+                },
+            ],
+        )
+    except OpenAIError as error:
+        raise VisionError(f"Vision request failed: {error}") from error
+
+    if not response.choices:
+        raise VisionError(f"Vision response contained no choices: {response}")
+
+    choice = response.choices[0]
+    content = choice.message.content
+    if not content or not content.strip():
+        raise VisionError(
+            f"Vision model returned an empty reply "
+            f"(finish_reason={choice.finish_reason})."
+        )
+    return content
+
+
+def _parse_target(raw_reply: str) -> VisualTarget:
+    """
+    Extracts and validates the JSON object in the model's raw reply.
+
+    The match runs from the first "{" to the last "}", so the reply
+    must not contain stray braces outside the JSON object.
+
+    Args:
+        raw_reply: The model's raw text reply.
+
+    Returns:
+        The validated VisualTarget, still in the model's 0-1000
+        normalized coordinates.
+
+    Raises:
+        VisionError: If no JSON object is found, or it does not match
+            the VisualTarget schema.
+    """
+    match = re.search(r"\{.*\}", raw_reply, re.DOTALL)
+    if match is None:
+        raise VisionError(f"No JSON object in vision reply: {raw_reply[:200]!r}")
+
+    try:
+        return VisualTarget.model_validate_json(match.group(0))
+    except ValidationError as error:
+        raise VisionError(f"Vision reply failed validation: {error}") from error
 
 
 def locate_element(state: VisionState) -> VisionState:
