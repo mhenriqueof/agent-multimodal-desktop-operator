@@ -2,7 +2,7 @@
 Data models for the agent's vision-based element locating (State schema
 for LangGraph).
 
-Defines the structured output the Eyes (vision LLM) must produce, and the
+Defines the JSON reply the Eyes (vision LLM) must produce, and the
 graph's shared State that flows between nodes.
 """
 
@@ -15,10 +15,12 @@ class VisualTarget(BaseModel):
 
     Attributes:
         found: Whether the described element was located in the image.
-        x: Horizontal pixel coordinate of the element's center, in the
-            original screenshot's coordinate space. None if not found.
-        y: Vertical pixel coordinate of the element's center, in the
-            original screenshot's coordinate space. None if not found.
+        x: Horizontal coordinate of the element's center. Normalized
+            (0-1000) as returned by the vision model, and converted to
+            pixels in the original screenshot's coordinate space before
+            leaving the vision node. None if not found.
+        y: Vertical coordinate of the element's center, with the same
+            normalized-then-pixels behavior as x. None if not found.
         reasoning: Brief explanation of what was seen and why this
             location was chosen (or why nothing matched), useful for
             debugging and logs.
