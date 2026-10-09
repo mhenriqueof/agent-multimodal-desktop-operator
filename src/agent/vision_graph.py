@@ -1,22 +1,26 @@
 """
 LangGraph graph definition for the vision-based element-locating step.
 
-Builds a minimal graph with a single Node that locates a described UI
-element within a screenshot using a Gemini vision-capable LLM, returning
-its pixel coordinates.
+Builds a minimal graph with a single Node that locates a described UI element
+within a screenshot using a vision-capable LLM, returning its pixel coordinates.
 """
 
 import base64
 import os
+import re
 
 from dotenv import load_dotenv
-from langchain_core.messages import HumanMessage
-from langchain_core.runnables import Runnable
-from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.graph import END, StateGraph
+from openai import OpenAI, OpenAIError
 from PIL import Image
+from pydantic import ValidationError
 
-from agent.settings import EYES_MODEL
+from agent.settings import (
+    EYES_MAX_COMPLETION_TOKENS,
+    EYES_MODEL,
+    EYES_REQUEST_TIMEOUT_SECONDS,
+    OPENROUTER_BASE_URL,
+)
 from agent.vision_schemas import VisionState, VisualTarget
 
 load_dotenv()
@@ -29,41 +33,49 @@ _SYSTEM_PROMPT = (
     "where (0, 0) is the top-left corner and (1000, 1000) is the "
     "bottom-right corner of the image, regardless of its actual pixel "
     "dimensions. Point to the visual center of the element.\n\n"
+    "Reply with ONLY a JSON object, no other text, in this shape: "
+    '{"found": true, "x": 500, "y": 500, "reasoning": "..."}. '
+    "In 'reasoning', briefly describe what you see at that location. "
     "If the described element is not visible anywhere in the "
-    "screenshot, set found to false and explain what you see instead."
+    'screenshot, reply with {"found": false, "x": null, "y": null, '
+    '"reasoning": "..."} and explain what you see instead.'
 )
 
 
-def _get_llm() -> Runnable:
+class VisionError(Exception):
+    """Raised when the vision model call fails or returns no usable reply."""
+
+
+def _get_client() -> OpenAI:
     """
-    Creates the Gemini-backed LLM configured for structured output.
+    Creates the OpenAI-compatible client pointed at OpenRouter.
+
+    Automatic retries are disabled so that failures surface immediately;
+    retry and fallback policy belongs to the caller, not the client.
 
     Returns:
-        A ChatGoogleGenerativeAI instance bound to the VisualTarget
-        schema, so its responses are parsed and validated as
-        VisualTarget instances.
+        An OpenAI client configured for OpenRouter.
 
     Raises:
-        ValueError: If the GOOGLE_API_KEY environment variable is not set.
+        ValueError: If the OPENROUTER_API_KEY environment variable is not set.
     """
-    api_key = os.getenv("GOOGLE_API_KEY")
+    api_key = os.getenv("OPENROUTER_API_KEY")
     if not api_key:
-        raise ValueError("GOOGLE_API_KEY is not set. Add it to your .env file.")
+        raise ValueError("OPENROUTER_API_KEY is not set. Add it to your .env file.")
 
-    llm = ChatGoogleGenerativeAI(
-        model=EYES_MODEL,
-        google_api_key=api_key,
-        thinking_level="low",
-        max_retries=1,
+    return OpenAI(
+        base_url=OPENROUTER_BASE_URL,
+        api_key=api_key,
+        timeout=EYES_REQUEST_TIMEOUT_SECONDS,
+        max_retries=0,
     )
-    return llm.with_structured_output(VisualTarget)
 
 
 def _normalized_to_pixels(
     norm_x: int, norm_y: int, width: int, height: int
 ) -> tuple[int, int]:
     """
-    Converts Gemini's 0-1000 normalized coordinates to real pixel coordinates.
+    Converts the model's 0-1000 normalized coordinates to real pixel coordinates.
 
     Args:
         norm_x: X coordinate on a 0-1000 scale.
@@ -107,6 +119,83 @@ def _image_to_data_uri(image_path: str) -> str:
     return f"data:{mime_type};base64,{encoded}"
 
 
+def _request_reply(client: OpenAI, data_uri: str, target_description: str) -> str:
+    """
+    Sends the screenshot and target description to the vision model.
+
+    Args:
+        client: The OpenAI-compatible client pointed at OpenRouter.
+        data_uri: The screenshot encoded as a base64 data URI.
+        target_description: Plain-language description of the element.
+
+    Returns:
+        The model's raw text reply.
+
+    Raises:
+        VisionError: If the request fails, the response has no choices
+            (some providers return HTTP 200 with an error body), or the
+            reply text is empty.
+    """
+    try:
+        response = client.chat.completions.create(
+            model=EYES_MODEL,
+            temperature=0,
+            max_tokens=EYES_MAX_COMPLETION_TOKENS,
+            messages=[
+                {"role": "system", "content": _SYSTEM_PROMPT},
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": target_description},
+                        {"type": "image_url", "image_url": {"url": data_uri}},
+                    ],
+                },
+            ],
+        )
+    except OpenAIError as error:
+        raise VisionError(f"Vision request failed: {error}") from error
+
+    if not response.choices:
+        raise VisionError(f"Vision response contained no choices: {response}")
+
+    choice = response.choices[0]
+    content = choice.message.content
+    if not content or not content.strip():
+        raise VisionError(
+            f"Vision model returned an empty reply "
+            f"(finish_reason={choice.finish_reason})."
+        )
+    return content
+
+
+def _parse_target(raw_reply: str) -> VisualTarget:
+    """
+    Extracts and validates the JSON object in the model's raw reply.
+
+    The match runs from the first "{" to the last "}", so the reply
+    must not contain stray braces outside the JSON object.
+
+    Args:
+        raw_reply: The model's raw text reply.
+
+    Returns:
+        The validated VisualTarget, still in the model's 0-1000
+        normalized coordinates.
+
+    Raises:
+        VisionError: If no JSON object is found, or it does not match
+            the VisualTarget schema.
+    """
+    match = re.search(r"\{.*\}", raw_reply, re.DOTALL)
+    if match is None:
+        raise VisionError(f"No JSON object in vision reply: {raw_reply[:200]!r}")
+
+    try:
+        return VisualTarget.model_validate_json(match.group(0))
+    except ValidationError as error:
+        raise VisionError(f"Vision reply failed validation: {error}") from error
+
+
 def locate_element(state: VisionState) -> VisionState:
     """
     Node: locates a described UI element within a screenshot.
@@ -118,20 +207,16 @@ def locate_element(state: VisionState) -> VisionState:
     Returns:
         The updated state, with `result` populated. Coordinates in the
         result are converted to real pixel space before being returned.
+
+    Raises:
+        VisionError: If the vision request fails or its reply is unusable.
     """
     with Image.open(state.image_path) as img:
         width, height = img.size
 
     data_uri = _image_to_data_uri(state.image_path)
-
-    structured_llm = _get_llm()
-    message = HumanMessage(
-        content=[
-            {"type": "text", "text": state.target_description},
-            {"type": "image_url", "image_url": data_uri},
-        ]
-    )
-    result = structured_llm.invoke([("system", _SYSTEM_PROMPT), message])
+    raw_reply = _request_reply(_get_client(), data_uri, state.target_description)
+    result = _parse_target(raw_reply)
 
     if result.found and result.x is not None and result.y is not None:
         pixel_x, pixel_y = _normalized_to_pixels(result.x, result.y, width, height)

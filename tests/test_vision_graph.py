@@ -1,18 +1,39 @@
 """Tests for the vision element-locating graph."""
 
+import json
 from unittest.mock import MagicMock, patch
 
 import pytest
+from openai import OpenAIError
 
 from agent.vision_graph import (
+    VisionError,
+    _get_client,
     _image_to_data_uri,
     _normalized_to_pixels,
+    _parse_target,
+    _request_reply,
     build_graph,
     locate_element,
 )
-from agent.vision_schemas import VisionState, VisualTarget
+from agent.vision_schemas import VisionState
 
-SCREENSHOT = "tests/fixtures/sample_screenshot.png"
+SCREENSHOT = "tests/fixtures/sample_screenshot_home.png"
+
+
+def test_get_client_raises_without_api_key(monkeypatch):
+    """A missing key must fail loudly, not send an unauthenticated request."""
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    with pytest.raises(ValueError):
+        _get_client()
+
+
+def test_get_client_targets_openrouter_without_retries(monkeypatch):
+    """The client must point at OpenRouter and must not retry on its own."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    client = _get_client()
+    assert "openrouter.ai" in str(client.base_url)
+    assert client.max_retries == 0
 
 
 def test_normalized_to_pixels_maps_corners_and_center():
@@ -35,15 +56,14 @@ def test_image_to_data_uri_detects_format_from_content():
     assert data_uri.startswith("data:image/png;base64,")
 
 
-@patch("agent.vision_graph._get_llm")
-def test_locate_element_converts_found_coordinates_to_pixels(mock_get_llm):
-    """When found, the Node must convert Gemini's normalized coordinates
-    into pixels before returning them."""
-    mock_structured_llm = MagicMock()
-    mock_structured_llm.invoke.return_value = VisualTarget(
-        found=True, x=500, y=500, reasoning="Found the search bar."
+@patch("agent.vision_graph._request_reply")
+@patch("agent.vision_graph._get_client")
+def test_locate_element_converts_found_coordinates_to_pixels(_client, mock_reply):
+    """When found, the Node must convert the model's normalized
+    coordinates into pixels before returning them."""
+    mock_reply.return_value = json.dumps(
+        {"found": True, "x": 500, "y": 500, "reasoning": "Found the search bar."}
     )
-    mock_get_llm.return_value = mock_structured_llm
 
     state = VisionState(image_path=SCREENSHOT, target_description="the search bar")
 
@@ -55,15 +75,14 @@ def test_locate_element_converts_found_coordinates_to_pixels(mock_get_llm):
     assert result_state.result.y == 540
 
 
-@patch("agent.vision_graph._get_llm")
-def test_locate_element_skips_conversion_when_not_found(mock_get_llm):
+@patch("agent.vision_graph._request_reply")
+@patch("agent.vision_graph._get_client")
+def test_locate_element_skips_conversion_when_not_found(_client, mock_reply):
     """A not-found result has no coordinates, so conversion must be
     skipped instead of crashing on None."""
-    mock_structured_llm = MagicMock()
-    mock_structured_llm.invoke.return_value = VisualTarget(
-        found=False, reasoning="No such button visible."
+    mock_reply.return_value = json.dumps(
+        {"found": False, "x": None, "y": None, "reasoning": "No such button."}
     )
-    mock_get_llm.return_value = mock_structured_llm
 
     state = VisionState(image_path=SCREENSHOT, target_description="a missing button")
 
@@ -75,15 +94,14 @@ def test_locate_element_skips_conversion_when_not_found(mock_get_llm):
     assert result_state.result.y is None
 
 
-@patch("agent.vision_graph._get_llm")
-def test_locate_element_preserves_input_fields(mock_get_llm):
+@patch("agent.vision_graph._request_reply")
+@patch("agent.vision_graph._get_client")
+def test_locate_element_preserves_input_fields(_client, mock_reply):
     """The Node should return the original image path and description
     untouched, adding only the result."""
-    mock_structured_llm = MagicMock()
-    mock_structured_llm.invoke.return_value = VisualTarget(
-        found=False, reasoning="Nothing found."
+    mock_reply.return_value = json.dumps(
+        {"found": False, "x": None, "y": None, "reasoning": "Nothing found."}
     )
-    mock_get_llm.return_value = mock_structured_llm
 
     state = VisionState(image_path=SCREENSHOT, target_description="the cart icon")
 
@@ -93,15 +111,14 @@ def test_locate_element_preserves_input_fields(mock_get_llm):
     assert result_state.target_description == "the cart icon"
 
 
-@patch("agent.vision_graph._get_llm")
-def test_build_graph_runs_end_to_end(mock_get_llm):
+@patch("agent.vision_graph._request_reply")
+@patch("agent.vision_graph._get_client")
+def test_build_graph_runs_end_to_end(_client, mock_reply):
     """The compiled graph should accept a plain dict and return the
     located result."""
-    mock_structured_llm = MagicMock()
-    mock_structured_llm.invoke.return_value = VisualTarget(
-        found=True, x=100, y=100, reasoning="Found the logo."
+    mock_reply.return_value = json.dumps(
+        {"found": True, "x": 100, "y": 100, "reasoning": "Found the logo."}
     )
-    mock_get_llm.return_value = mock_structured_llm
 
     graph = build_graph()
     output = graph.invoke(
@@ -111,12 +128,71 @@ def test_build_graph_runs_end_to_end(mock_get_llm):
     assert output["result"].found is True
 
 
-def test_get_llm_raises_without_api_key(monkeypatch):
-    """A missing GOOGLE_API_KEY should fail fast with a clear message,
-    not surface later as an obscure SDK error."""
-    from agent.vision_graph import _get_llm
+def _fake_client(*, choices=None, side_effect=None) -> MagicMock:
+    client = MagicMock()
+    create = client.chat.completions.create
+    if side_effect is not None:
+        create.side_effect = side_effect
+    else:
+        create.return_value.choices = choices
+    return client
 
-    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
 
-    with pytest.raises(ValueError, match="GOOGLE_API_KEY"):
-        _get_llm()
+def _choice(content, finish_reason="stop") -> MagicMock:
+    choice = MagicMock()
+    choice.message.content = content
+    choice.finish_reason = finish_reason
+    return choice
+
+
+def test_request_reply_returns_model_text():
+    client = _fake_client(choices=[_choice('{"found": false}')])
+    assert _request_reply(client, "data:image/png;base64,x", "button") == (
+        '{"found": false}'
+    )
+
+
+def test_request_reply_wraps_sdk_errors():
+    client = _fake_client(side_effect=OpenAIError("boom"))
+    with pytest.raises(VisionError):
+        _request_reply(client, "data:image/png;base64,x", "button")
+
+
+def test_request_reply_rejects_response_without_choices():
+    """Covers the HTTP 200 with an error body seen from Nvidia."""
+    client = _fake_client(choices=[])
+    with pytest.raises(VisionError):
+        _request_reply(client, "data:image/png;base64,x", "button")
+
+
+def test_request_reply_rejects_empty_content():
+    """Covers the empty reply seen when reasoning ate the token budget."""
+    client = _fake_client(choices=[_choice("", finish_reason="length")])
+    with pytest.raises(VisionError, match="length"):
+        _request_reply(client, "data:image/png;base64,x", "button")
+
+
+def test_parse_target_reads_found_element():
+    target = _parse_target('{"found": true, "x": 476, "y": 130, "reasoning": "bar"}')
+    assert (target.found, target.x, target.y) == (True, 476, 130)
+
+
+def test_parse_target_accepts_null_coordinates_when_not_found():
+    target = _parse_target('{"found": false, "x": null, "y": null, "reasoning": "no"}')
+    assert target.found is False
+    assert target.x is None
+
+
+def test_parse_target_ignores_text_around_the_json():
+    target = _parse_target('Sure!\n{"found": false, "reasoning": "no"}\nDone.')
+    assert target.found is False
+
+
+def test_parse_target_rejects_reply_without_json():
+    with pytest.raises(VisionError):
+        _parse_target("I could not find it.")
+
+
+def test_parse_target_rejects_wrong_schema():
+    with pytest.raises(VisionError):
+        _parse_target('{"found": "maybe"}')

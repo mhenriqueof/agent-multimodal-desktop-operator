@@ -7,4 +7,8 @@ without touching business logic.
 """
 
 BRAIN_MODEL = "openai/gpt-oss-120b"
-EYES_MODEL = "gemini-3.8-flash"
+EYES_MODEL = "dots-studio/dots-3-note-preview:free"
+
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+EYES_REQUEST_TIMEOUT_SECONDS = 120.0
+EYES_MAX_COMPLETION_TOKENS = 6000
