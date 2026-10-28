@@ -1,6 +1,6 @@
 """Tests for the desktop input actions graph."""
 
-from unittest.mock import call, patch
+from unittest.mock import MagicMock, call, patch
 
 import pyautogui
 import pyperclip
@@ -11,6 +11,7 @@ from agent.actions_graph import (
     _check_in_bounds,
     _click,
     _configure_input,
+    _navigate,
     _paste_text,
     _type_text,
     build_graph,
@@ -35,6 +36,15 @@ def _type_state(text: str) -> ActionState:
         step_type=StepType.TYPE_TEXT,
         description="Type the search query",
         target=text,
+    )
+    return ActionState(step=step)
+
+
+def _navigate_state(url: str) -> ActionState:
+    step = ActionStep(
+        step_type=StepType.NAVIGATE,
+        description="Open the store",
+        target=url,
     )
     return ActionState(step=step)
 
@@ -162,6 +172,42 @@ def test_type_text_requires_text(mock_paste):
     mock_paste.assert_not_called()
 
 
+@patch("agent.actions_graph.pyautogui.press")
+@patch("agent.actions_graph._paste_text")
+@patch("agent.actions_graph.time.sleep")
+@patch("agent.actions_graph.pyautogui.hotkey")
+def test_navigate_focuses_address_bar_then_pastes_url_then_enters(
+    mock_hotkey, _sleep, mock_paste, mock_press
+):
+    """The order matters: the address bar must have focus before the
+    URL is pasted, and Enter comes last."""
+    url = "https://www.amazon.com/s?k=GTX+1060"
+    calls = MagicMock()
+    calls.attach_mock(mock_hotkey, "hotkey")
+    calls.attach_mock(mock_paste, "paste")
+    calls.attach_mock(mock_press, "press")
+
+    result = _navigate(_navigate_state(url))
+
+    assert calls.mock_calls == [
+        call.hotkey("ctrl", "l"),
+        call.paste(url),
+        call.press("enter"),
+    ]
+    assert result.step_type == StepType.NAVIGATE
+    assert result.summary == f"Navigated to {url}."
+
+
+@patch("agent.actions_graph.pyautogui.hotkey")
+def test_navigate_requires_url(mock_hotkey):
+    """An empty target means there is nowhere to go, and no keys
+    must be sent blindly."""
+    with pytest.raises(ActionError):
+        _navigate(_navigate_state(""))
+
+    mock_hotkey.assert_not_called()
+
+
 @patch("agent.actions_graph.pyautogui.click")
 @patch("agent.actions_graph.pyautogui.moveTo")
 @patch("agent.actions_graph.pyautogui.size", return_value=(1920, 1080))
@@ -181,9 +227,7 @@ def test_perform_action_populates_result_and_preserves_input(
     assert (result_state.x, result_state.y) == (842, 402)
 
 
-@pytest.mark.parametrize(
-    "step_type", [StepType.NAVIGATE, StepType.READ_SCREEN, StepType.SPEAK]
-)
+@pytest.mark.parametrize("step_type", [StepType.READ_SCREEN, StepType.SPEAK])
 @patch("agent.actions_graph._configure_input")
 def test_perform_action_rejects_unsupported_step_types(_configure, step_type):
     """Step types the Hands don't handle must fail loudly, not be

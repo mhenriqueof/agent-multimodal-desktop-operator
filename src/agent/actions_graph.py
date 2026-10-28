@@ -14,6 +14,7 @@ from langgraph.graph import END, StateGraph
 from agent.actions_schemas import ActionResult, ActionState
 from agent.planning_schemas import StepType
 from agent.settings import (
+    ACTIONS_ADDRESS_BAR_DELAY_SECONDS,
     ACTIONS_CLIPBOARD_DELAY_SECONDS,
     ACTIONS_MOVE_DURATION_SECONDS,
     ACTIONS_PASTE_SETTLE_SECONDS,
@@ -132,6 +133,37 @@ def _type_text(state: ActionState) -> ActionResult:
     )
 
 
+def _navigate(state: ActionState) -> ActionResult:
+    """
+    Opens a URL in the focused browser window.
+
+    Focuses the address bar with Ctrl+L, pastes the URL, and presses
+    Enter. The browser window must already have focus, and this does
+    not wait for the page to load.
+
+    Args:
+        state: The action state, whose step target is the URL.
+
+    Returns:
+        A record of the URL that was sent.
+
+    Raises:
+        ActionError: If there is no URL to open.
+    """
+    url = state.step.target
+    if not url:
+        raise ActionError("A navigate step needs a URL in its target.")
+
+    pyautogui.hotkey("ctrl", "l")
+    time.sleep(ACTIONS_ADDRESS_BAR_DELAY_SECONDS)
+    _paste_text(url)
+    pyautogui.press("enter")
+    return ActionResult(
+        step_type=StepType.NAVIGATE,
+        summary=f"Navigated to {url}.",
+    )
+
+
 def perform_action(state: ActionState) -> ActionState:
     """
     Node: performs the plan step in State on the desktop.
@@ -154,6 +186,8 @@ def perform_action(state: ActionState) -> ActionState:
         result = _click(state)
     elif step_type == StepType.TYPE_TEXT:
         result = _type_text(state)
+    elif step_type == StepType.NAVIGATE:
+        result = _navigate(state)
     else:
         raise ActionError(f"Step type '{step_type.value}' is not supported yet.")
 
