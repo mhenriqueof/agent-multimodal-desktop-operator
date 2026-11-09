@@ -8,8 +8,13 @@ Eyes and the verification step can work from a file path.
 from pathlib import Path
 
 import pyautogui
+from PIL import Image, ImageChops
 
-from agent.settings import LOOP_SCREENSHOT_DIR
+from agent.settings import (
+    LOOP_SCREENSHOT_DIR,
+    SCREEN_COMPARE_PIXEL_TOLERANCE,
+    SCREEN_COMPARE_SIZE,
+)
 
 
 class ScreenCaptureError(Exception):
@@ -42,3 +47,45 @@ def capture_screenshot(label: str) -> str:
         raise ScreenCaptureError(f"Screenshot failed: {error}") from error
 
     return str(path)
+
+
+def _load_comparable(image_path: str) -> Image.Image:
+    """
+    Loads an image as a small grayscale copy, ready for comparison.
+
+    Shrinking averages neighboring pixels, which smooths out noise
+    such as text anti-aliasing, and makes the comparison fast.
+
+    Args:
+        image_path: Path to the image file.
+
+    Returns:
+        The grayscale image resized to SCREEN_COMPARE_SIZE.
+    """
+    with Image.open(image_path) as img:
+        return img.convert("L").resize(SCREEN_COMPARE_SIZE, Image.Resampling.BOX)
+
+
+def screen_change_fraction(before_path: str, after_path: str) -> float:
+    """
+    Measures how much of the screen changed between two screenshots.
+
+    Both images are shrunk and converted to grayscale. A pixel counts
+    as changed only if its brightness differs by more than
+    SCREEN_COMPARE_PIXEL_TOLERANCE, so tiny noise is ignored.
+
+    Args:
+        before_path: Path to the screenshot taken before the action.
+        after_path: Path to the screenshot taken after the action.
+
+    Returns:
+        The fraction of pixels that changed, from 0.0 (identical) to
+        1.0 (everything changed).
+    """
+    before = _load_comparable(before_path)
+    after = _load_comparable(after_path)
+
+    histogram = ImageChops.difference(before, after).histogram()
+    changed = sum(histogram[SCREEN_COMPARE_PIXEL_TOLERANCE + 1 :])
+    total = SCREEN_COMPARE_SIZE[0] * SCREEN_COMPARE_SIZE[1]
+    return changed / total
