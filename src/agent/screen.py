@@ -5,6 +5,7 @@ Takes screenshots of the desktop and saves them as PNG files, so the
 Eyes and the verification step can work from a file path.
 """
 
+import time
 from pathlib import Path
 
 import pyautogui
@@ -14,6 +15,9 @@ from agent.settings import (
     LOOP_SCREENSHOT_DIR,
     SCREEN_COMPARE_PIXEL_TOLERANCE,
     SCREEN_COMPARE_SIZE,
+    SCREEN_STABLE_INTERVAL_SECONDS,
+    SCREEN_STABLE_MAX_CHANGE,
+    SCREEN_STABLE_TIMEOUT_SECONDS,
 )
 
 
@@ -89,3 +93,39 @@ def screen_change_fraction(before_path: str, after_path: str) -> float:
     changed = sum(histogram[SCREEN_COMPARE_PIXEL_TOLERANCE + 1 :])
     total = SCREEN_COMPARE_SIZE[0] * SCREEN_COMPARE_SIZE[1]
     return changed / total
+
+
+def wait_until_stable(label: str) -> tuple[str, bool]:
+    """
+    Captures screenshots until the screen stops changing.
+
+    Takes a screenshot every SCREEN_STABLE_INTERVAL_SECONDS and compares
+    it with the previous one. The screen counts as stable when the
+    change is at most SCREEN_STABLE_MAX_CHANGE. Pages with constant
+    animation may never settle, so it gives up after
+    SCREEN_STABLE_TIMEOUT_SECONDS instead of waiting forever.
+
+    Args:
+        label: Base name for the screenshot files. A number is appended
+            to each capture (e.g. "step_01_after_0").
+
+    Returns:
+        A tuple of the path of the last screenshot taken, and whether
+        the screen was stable when it was taken.
+
+    Raises:
+        ScreenCaptureError: If a screenshot cannot be taken or saved.
+    """
+    deadline = time.monotonic() + SCREEN_STABLE_TIMEOUT_SECONDS
+    previous = capture_screenshot(f"{label}_0")
+    attempt = 1
+
+    while True:
+        time.sleep(SCREEN_STABLE_INTERVAL_SECONDS)
+        current = capture_screenshot(f"{label}_{attempt}")
+        if screen_change_fraction(previous, current) <= SCREEN_STABLE_MAX_CHANGE:
+            return current, True
+        if time.monotonic() >= deadline:
+            return current, False
+        previous = current
+        attempt += 1
