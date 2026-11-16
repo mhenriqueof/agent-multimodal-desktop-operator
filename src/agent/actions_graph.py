@@ -111,7 +111,8 @@ def _click(state: ActionState) -> ActionResult:
 
 def _type_text(state: ActionState) -> ActionResult:
     """
-    Types the step's target text into the currently focused window.
+    Types the step's target text into the currently focused window. On a retry,
+    the existing text in the field is selected first so it gets replaced.
 
     Args:
         state: The action state, whose step target is the text to type.
@@ -126,7 +127,10 @@ def _type_text(state: ActionState) -> ActionResult:
     if not text:
         raise ActionError("A type_text step needs text in its target.")
 
+    if state.replace_existing:
+        pyautogui.hotkey("ctrl", "a")
     _paste_text(text)
+
     return ActionResult(
         step_type=StepType.TYPE_TEXT,
         summary=f"Typed {len(text)} characters.",
@@ -191,7 +195,13 @@ def perform_action(state: ActionState) -> ActionState:
     else:
         raise ActionError(f"Step type '{step_type.value}' is not supported yet.")
 
-    return ActionState(step=state.step, x=state.x, y=state.y, result=result)
+    return ActionState(
+        step=state.step,
+        x=state.x,
+        y=state.y,
+        replace_existing=state.replace_existing,
+        result=result,
+    )
 
 
 def build_graph():
