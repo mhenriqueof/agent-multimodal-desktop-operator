@@ -31,13 +31,13 @@ def _click_state(x: int | None = 842, y: int | None = 402) -> ActionState:
     return ActionState(step=step, x=x, y=y)
 
 
-def _type_state(text: str) -> ActionState:
+def _type_state(text: str, replace_existing: bool = False) -> ActionState:
     step = ActionStep(
         step_type=StepType.TYPE_TEXT,
         description="Type the search query",
         target=text,
     )
-    return ActionState(step=step)
+    return ActionState(step=step, replace_existing=replace_existing)
 
 
 def _navigate_state(url: str) -> ActionState:
@@ -172,6 +172,33 @@ def test_type_text_requires_text(mock_paste):
     mock_paste.assert_not_called()
 
 
+@patch("agent.actions_graph._paste_text")
+@patch("agent.actions_graph.pyautogui.hotkey")
+def test_type_text_selects_all_before_pasting_when_replacing(mock_hotkey, mock_paste):
+    """On a retry the old text must be selected first, so the paste
+    replaces it instead of duplicating it. The order matters."""
+    calls = MagicMock()
+    calls.attach_mock(mock_hotkey, "hotkey")
+    calls.attach_mock(mock_paste, "paste")
+
+    _type_text(_type_state("GTX 1060", replace_existing=True))
+
+    assert calls.mock_calls == [
+        call.hotkey("ctrl", "a"),
+        call.paste("GTX 1060"),
+    ]
+
+
+@patch("agent.actions_graph._paste_text")
+@patch("agent.actions_graph.pyautogui.hotkey")
+def test_type_text_does_not_select_all_by_default(mock_hotkey, _paste):
+    """The first attempt must only add text. Selecting everything
+    there could wipe out what the user already typed."""
+    _type_text(_type_state("GTX 1060"))
+
+    mock_hotkey.assert_not_called()
+
+
 @patch("agent.actions_graph.pyautogui.press")
 @patch("agent.actions_graph._paste_text")
 @patch("agent.actions_graph.time.sleep")
@@ -225,6 +252,17 @@ def test_perform_action_populates_result_and_preserves_input(
     assert result_state.result.summary == "Clicked at (842, 402)."
     assert result_state.step == state.step
     assert (result_state.x, result_state.y) == (842, 402)
+
+
+@patch("agent.actions_graph._paste_text")
+@patch("agent.actions_graph.pyautogui.hotkey")
+@patch("agent.actions_graph._configure_input")
+def test_perform_action_preserves_replace_existing(_configure, _hotkey, _paste):
+    """The Node builds a new state, so the flag must be copied into it
+    or it would silently reset to False."""
+    result_state = perform_action(_type_state("GTX 1060", replace_existing=True))
+
+    assert result_state.replace_existing is True
 
 
 @pytest.mark.parametrize("step_type", [StepType.READ_SCREEN, StepType.SPEAK])
