@@ -1,0 +1,153 @@
+"""
+LangGraph graph definition for the agent's perception-action loop.
+
+Holds the nodes of the loop. Each node does one job: observing the
+screen, acting on the current plan step, and (in later additions)
+verifying the result and routing to the next step.
+"""
+
+from agent import actions_graph, vision_graph
+from agent.actions_graph import ActionError
+from agent.actions_schemas import ActionState
+from agent.loop_schemas import LoopState
+from agent.planning_schemas import ActionStep, StepType
+from agent.screen import capture_screenshot
+from agent.vision_graph import VisionError
+from agent.vision_schemas import VisionState
+
+
+class LoopError(Exception):
+    """Raised when the loop state is inconsistent (e.g. there is no plan)."""
+
+
+class ElementNotFoundError(Exception):
+    """Raised when the Eyes report that the described element is not visible."""
+
+
+def _current_step(state: LoopState) -> ActionStep:
+    """
+    Returns the plan step the loop is currently on.
+
+    Args:
+        state: The current loop state.
+
+    Returns:
+        The step at the state's step_index.
+
+    Raises:
+        LoopError: If there is no plan, or the index is outside it.
+    """
+    if state.plan is None:
+        raise LoopError("The loop has no plan to execute.")
+    if not 0 <= state.step_index < len(state.plan.steps):
+        raise LoopError(f"Step index {state.step_index} is outside the plan.")
+    return state.plan.steps[state.step_index]
+
+
+def _locate(state: LoopState, step: ActionStep) -> tuple[int, int]:
+    """
+    Asks the Eyes where the step's target is on the latest screenshot.
+
+    Args:
+        state: The current loop state, which must hold a screenshot.
+        step: The step whose target description is to be located.
+
+    Returns:
+        The (x, y) pixel coordinates of the element.
+
+    Raises:
+        LoopError: If there is no screenshot to look at.
+        ElementNotFoundError: If the Eyes cannot see the element.
+        VisionError: If the vision request fails.
+    """
+    if state.screenshot_path is None:
+        raise LoopError("Cannot locate an element without a screenshot.")
+
+    output = vision_graph.build_graph().invoke(
+        VisionState(
+            image_path=state.screenshot_path,
+            target_description=step.target,
+        )
+    )
+    target = output["result"]
+    if not target.found or target.x is None or target.y is None:
+        raise ElementNotFoundError(target.reasoning)
+    return target.x, target.y
+
+
+def _build_action_state(state: LoopState, step: ActionStep) -> ActionState:
+    """
+    Prepares the input the Hands need for the step.
+
+    Clicks get their coordinates from the Eyes. Typing on a retry
+    replaces the field's text instead of adding to it.
+
+    Args:
+        state: The current loop state.
+        step: The step to perform.
+
+    Returns:
+        The ActionState to send to the actions graph.
+    """
+    if step.step_type == StepType.CLICK:
+        x, y = _locate(state, step)
+        return ActionState(step=step, x=x, y=y)
+    if step.step_type == StepType.TYPE_TEXT:
+        return ActionState(step=step, replace_existing=state.retries > 0)
+    return ActionState(step=step)
+
+
+def observe_screen(state: LoopState) -> LoopState:
+    """
+    Node: captures the screen before the current step is performed.
+
+    Args:
+        state: The current loop state.
+
+    Returns:
+        The updated state, with `screenshot_path` pointing at the new
+        screenshot.
+
+    Raises:
+        ScreenCaptureError: If the screenshot cannot be taken.
+    """
+    path = capture_screenshot(f"step_{state.step_index:02d}_before")
+    return state.model_copy(update={"screenshot_path": path})
+
+
+def act_on_step(state: LoopState) -> LoopState:
+    """
+    Node: performs the current plan step on the desktop.
+
+    A failed attempt (element not found, invalid input, failed model
+    request) does not raise: it is recorded in `error` so the router can
+    decide whether to retry. A returned success only means the input was
+    sent, not that it had an effect; the verify step checks that.
+
+    Args:
+        state: The current loop state, holding the latest screenshot.
+
+    Returns:
+        The updated state. On success, the action record is appended to
+        `history` and `error` is cleared. On a failed attempt, `error`
+        describes what went wrong.
+
+    Raises:
+        LoopError: If the state is inconsistent (no plan, bad index,
+            or no screenshot for a click).
+    """
+    step = _current_step(state)
+
+    try:
+        action_state = _build_action_state(state, step)
+        output = actions_graph.build_graph().invoke(action_state)
+    except (ActionError, VisionError, ElementNotFoundError) as error:
+        message = f"{step.step_type.value} failed: {error}"
+        return state.model_copy(update={"error": message})
+
+    return state.model_copy(
+        update={
+            "history": [*state.history, output["result"]],
+            "error": None,
+        }
+    )

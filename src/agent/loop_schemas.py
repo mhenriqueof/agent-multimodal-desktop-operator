@@ -47,7 +47,9 @@ class LoopState(BaseModel):
             (e.g. product names and prices), used to build the answer.
         answer: The final text to be spoken. None until the run ends.
         status: Whether the run is still going, finished, or failed.
-        error: Why the run failed. None unless status is FAILED.
+        error: Description of the latest problem: a failed attempt on the
+            current step, or the reason the whole run failed. None when
+            the last attempt went well.
     """
 
     task: str
