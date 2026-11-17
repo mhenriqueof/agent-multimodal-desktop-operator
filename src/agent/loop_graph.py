@@ -11,9 +11,18 @@ from agent.actions_graph import ActionError
 from agent.actions_schemas import ActionState
 from agent.loop_schemas import LoopState
 from agent.planning_schemas import ActionStep, StepType
-from agent.screen import capture_screenshot
+from agent.screen import (
+    capture_screenshot,
+    screen_change_fraction,
+    wait_until_stable,
+)
+from agent.settings import LOOP_MIN_SCREEN_CHANGE
 from agent.vision_graph import VisionError
 from agent.vision_schemas import VisionState
+
+_VERIFIED_STEP_TYPES = frozenset(
+    {StepType.CLICK, StepType.TYPE_TEXT, StepType.NAVIGATE}
+)
 
 
 class LoopError(Exception):
@@ -151,3 +160,50 @@ def act_on_step(state: LoopState) -> LoopState:
             "error": None,
         }
     )
+
+
+def verify_step(state: LoopState) -> LoopState:
+    """
+    Node: checks that the last action had a visible effect on the screen.
+
+    Waits until the screen is stable, then compares it with the screenshot
+    taken before the action. Only the steps that send input (click,
+    type_text, navigate) are verified. If the action already failed,
+    or the step type sends no input, the state is returned as it is.
+
+    This only detects whether the screen reacted at all, not whether it
+    reacted correctly. A page that never settles (constant animation) is
+    still compared, as it would show a change anyway.
+
+    Args:
+        state: The current loop state, holding the "before" screenshot.
+
+    Returns:
+        The updated state. `screenshot_path` points at the new
+        screenshot and `previous_screenshot_path` at the one before the
+        action. If the screen did not react, `error` says so.
+
+    Raises:
+        LoopError: If the state is inconsistent (no plan, bad index, or
+            no "before" screenshot).
+        ScreenCaptureError: If a screenshot cannot be taken.
+    """
+    if state.error is not None:
+        return state
+
+    step = _current_step(state)
+    if step.step_type not in _VERIFIED_STEP_TYPES:
+        return state
+    if state.screenshot_path is None:
+        raise LoopError("Cannot verify a step without a 'before' screenshot.")
+
+    after_path, _stable = wait_until_stable(f"step_{state.step_index:02d}_after")
+    change = screen_change_fraction(state.screenshot_path, after_path)
+
+    update: dict = {
+        "previous_screenshot_path": state.screenshot_path,
+        "screenshot_path": after_path,
+    }
+    if change <= LOOP_MIN_SCREEN_CHANGE:
+        update["error"] = f"{step.step_type.value} had no visible effect on the screen."
+    return state.model_copy(update=update)
