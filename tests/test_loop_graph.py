@@ -7,9 +7,10 @@ import pytest
 
 from agent.actions_graph import ActionError
 from agent.actions_schemas import ActionResult
-from agent.loop_graph import LoopError, act_on_step, observe_screen
+from agent.loop_graph import LoopError, act_on_step, observe_screen, verify_step
 from agent.loop_schemas import LoopState
 from agent.planning_schemas import ActionPlan, ActionStep, StepType
+from agent.settings import LOOP_MIN_SCREEN_CHANGE
 from agent.vision_graph import VisionError
 from agent.vision_schemas import VisualTarget
 
@@ -37,6 +38,11 @@ def _found(x: int = 842, y: int = 402) -> dict:
 
 def _sent(step_type: StepType, summary: str) -> dict:
     return {"result": ActionResult(step_type=step_type, summary=summary)}
+
+
+def _three_steps() -> ActionPlan:
+    step = ActionStep(step_type=StepType.CLICK, description="A step", target="x")
+    return ActionPlan(goal="Find the card", steps=[step, step, step])
 
 
 @patch("agent.loop_graph.capture_screenshot", return_value="shot.png")
@@ -168,3 +174,83 @@ def test_act_on_step_lets_the_failsafe_pass_through(mock_actions):
 
     with pytest.raises(pyautogui.FailSafeException):
         act_on_step(_loop_state(StepType.TYPE_TEXT, target="GTX 1060"))
+
+
+@patch("agent.loop_graph.wait_until_stable")
+def test_verify_step_skips_when_the_action_already_failed(mock_stable):
+    """If the action failed there is nothing to verify, and the real
+    cause must not be replaced by a vaguer message."""
+    state = _loop_state().model_copy(update={"error": "click failed: timeout"})
+
+    new_state = verify_step(state)
+
+    assert new_state == state
+    mock_stable.assert_not_called()
+
+
+@pytest.mark.parametrize("step_type", [StepType.READ_SCREEN, StepType.SPEAK])
+@patch("agent.loop_graph.wait_until_stable")
+def test_verify_step_skips_steps_that_send_no_input(mock_stable, step_type):
+    """Steps that touch neither mouse nor keyboard must not be asked
+    to change the screen, or they would fail forever."""
+    state = _loop_state(step_type, target="")
+
+    new_state = verify_step(state)
+
+    assert new_state == state
+    mock_stable.assert_not_called()
+
+
+@patch("agent.loop_graph.wait_until_stable")
+def test_verify_step_requires_a_before_screenshot(mock_stable):
+    """Without the "before" image there is nothing to compare, which
+    means the observe node was skipped. That is a bug, so it raises."""
+    with pytest.raises(LoopError):
+        verify_step(_loop_state(screenshot_path=None))
+
+    mock_stable.assert_not_called()
+
+
+@patch("agent.loop_graph.screen_change_fraction", return_value=0.5)
+@patch("agent.loop_graph.wait_until_stable", return_value=("after.png", True))
+def test_verify_step_accepts_a_screen_that_reacted(_stable, _fraction):
+    """A visible change means the input landed. The screenshots are
+    rotated so the next step starts from the newest one."""
+    new_state = verify_step(_loop_state())
+
+    assert new_state.error is None
+    assert new_state.screenshot_path == "after.png"
+    assert new_state.previous_screenshot_path == "before.png"
+
+
+@patch("agent.loop_graph.screen_change_fraction", return_value=0.0)
+@patch("agent.loop_graph.wait_until_stable", return_value=("after.png", True))
+def test_verify_step_records_an_error_when_nothing_changed(_stable, _fraction):
+    """A dead screen is what a lost input looks like, so the error
+    must say which step it was for the router and the logs."""
+    new_state = verify_step(_loop_state(StepType.NAVIGATE, target="https://a.com"))
+
+    assert new_state.error == "navigate had no visible effect on the screen."
+    assert new_state.screenshot_path == "after.png"
+
+
+@patch(
+    "agent.loop_graph.screen_change_fraction",
+    return_value=LOOP_MIN_SCREEN_CHANGE,
+)
+@patch("agent.loop_graph.wait_until_stable", return_value=("after.png", True))
+def test_verify_step_treats_the_threshold_as_no_reaction(_stable, _fraction):
+    """A change exactly at the threshold is still too small, which
+    matches how "stable" is defined elsewhere."""
+    new_state = verify_step(_loop_state())
+
+    assert new_state.error is not None
+
+
+@patch("agent.loop_graph.screen_change_fraction", return_value=0.5)
+@patch("agent.loop_graph.wait_until_stable", return_value=("after.png", True))
+def test_verify_step_names_the_after_screenshots_after_the_step(mock_stable, _fraction):
+    """The files must be traceable to their step when debugging."""
+    verify_step(_loop_state(step_index=2).model_copy(update={"plan": _three_steps()}))
+
+    mock_stable.assert_called_once_with("step_02_after")
