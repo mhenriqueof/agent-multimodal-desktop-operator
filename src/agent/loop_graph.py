@@ -6,6 +6,8 @@ screen, acting on the current plan step, and (in later additions)
 verifying the result and routing to the next step.
 """
 
+from langgraph.graph import END, StateGraph
+
 from agent import actions_graph, planning_graph, vision_graph
 from agent.actions_graph import ActionError
 from agent.actions_schemas import ActionState
@@ -16,7 +18,11 @@ from agent.screen import (
     screen_change_fraction,
     wait_until_stable,
 )
-from agent.settings import LOOP_MAX_STEP_RETRIES, LOOP_MIN_SCREEN_CHANGE
+from agent.settings import (
+    LOOP_MAX_STEP_RETRIES,
+    LOOP_MIN_SCREEN_CHANGE,
+    LOOP_RECURSION_LIMIT,
+)
 from agent.vision_graph import VisionError
 from agent.vision_schemas import VisionState
 
@@ -300,3 +306,54 @@ def plan_task(state: LoopState) -> LoopState:
             }
         )
     return state.model_copy(update={"plan": plan})
+
+
+def build_graph():
+    """
+    Assembles and compiles the perception-action loop graph.
+
+    The Brain plans once, then each iteration observes the screen, acts
+    on the current step, verifies the result, and advances (or counts a
+    failed attempt). The run ends when it is DONE or FAILED.
+
+    Returns:
+        A compiled LangGraph graph ready to be invoked with a LoopState
+        (or a dict with a "task" key). Prefer run_loop, which also sets
+        the recursion limit.
+    """
+    graph = StateGraph(LoopState)
+    graph.add_node("plan_task", plan_task)
+    graph.add_node("observe_screen", observe_screen)
+    graph.add_node("act_on_step", act_on_step)
+    graph.add_node("verify_step", verify_step)
+    graph.add_node("advance_or_retry", advance_or_retry)
+
+    routes = {"observe": "observe_screen", "end": END}
+    graph.set_entry_point("plan_task")
+    graph.add_conditional_edges("plan_task", route_after_progress, routes) # type: ignore
+    graph.add_edge("observe_screen", "act_on_step")
+    graph.add_edge("act_on_step", "verify_step")
+    graph.add_edge("verify_step", "advance_or_retry")
+    graph.add_conditional_edges("advance_or_retry", route_after_progress, routes) # type: ignore
+    return graph.compile()
+
+
+def run_loop(task: str) -> LoopState:
+    """
+    Runs the whole agent loop for a task.
+
+    Args:
+        task: The raw text task from the user.
+
+    Returns:
+        The final loop state. Check `status` to see whether the run is
+        DONE or FAILED, and `error` for the reason if it failed.
+
+    Raises:
+        GraphRecursionError: If the run exceeds LOOP_RECURSION_LIMIT steps.
+    """
+    output = build_graph().invoke(
+        LoopState(task=task),
+        {"recursion_limit": LOOP_RECURSION_LIMIT},
+    )
+    return LoopState.model_validate(output)
