@@ -12,6 +12,7 @@ from agent.loop_graph import (
     act_on_step,
     advance_or_retry,
     observe_screen,
+    plan_task,
     route_after_progress,
     verify_step,
 )
@@ -335,3 +336,44 @@ def test_route_after_progress_loops_only_while_running(status, expected):
     state = LoopState(task="Find the cheapest GTX 1060", status=status)
 
     assert route_after_progress(state) == expected
+
+
+@patch("agent.loop_graph.planning_graph.build_graph")
+def test_plan_task_stores_the_plan_and_keeps_running(mock_planning):
+    """The Brain gets the raw task, and a plan with steps lets the
+    run continue."""
+    plan = _three_steps()
+    mock_planning.return_value.invoke.return_value = {"plan": plan}
+
+    new_state = plan_task(LoopState(task="Find the cheapest GTX 1060"))
+
+    planning_input = mock_planning.return_value.invoke.call_args.args[0]
+    assert planning_input.task == "Find the cheapest GTX 1060"
+    assert new_state.plan == plan
+    assert new_state.status == LoopStatus.RUNNING
+    assert new_state.error is None
+
+
+@patch("agent.loop_graph.planning_graph.build_graph")
+def test_plan_task_fails_the_run_when_the_plan_has_no_steps(mock_planning):
+    """A plan with no steps cannot be executed, so the run must stop
+    here with a clear reason instead of failing later with a confusing
+    index error."""
+    empty_plan = ActionPlan(goal="Find the card", steps=[])
+    mock_planning.return_value.invoke.return_value = {"plan": empty_plan}
+
+    new_state = plan_task(LoopState(task="Find the cheapest GTX 1060"))
+
+    assert new_state.status == LoopStatus.FAILED
+    assert new_state.error == "The Brain returned a plan with no steps."
+    assert new_state.plan == empty_plan
+
+
+@patch("agent.loop_graph.planning_graph.build_graph")
+def test_plan_task_lets_brain_errors_propagate(mock_planning):
+    """A failed Brain request (network, API key) is not something the
+    loop can retry, so it must not be disguised as a normal failure."""
+    mock_planning.return_value.invoke.side_effect = RuntimeError("groq down")
+
+    with pytest.raises(RuntimeError, match="groq down"):
+        plan_task(LoopState(task="Find the cheapest GTX 1060"))
