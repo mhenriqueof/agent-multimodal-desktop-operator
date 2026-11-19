@@ -9,14 +9,14 @@ verifying the result and routing to the next step.
 from agent import actions_graph, vision_graph
 from agent.actions_graph import ActionError
 from agent.actions_schemas import ActionState
-from agent.loop_schemas import LoopState
+from agent.loop_schemas import LoopState, LoopStatus
 from agent.planning_schemas import ActionStep, StepType
 from agent.screen import (
     capture_screenshot,
     screen_change_fraction,
     wait_until_stable,
 )
-from agent.settings import LOOP_MIN_SCREEN_CHANGE
+from agent.settings import LOOP_MAX_STEP_RETRIES, LOOP_MIN_SCREEN_CHANGE
 from agent.vision_graph import VisionError
 from agent.vision_schemas import VisionState
 
@@ -207,3 +207,67 @@ def verify_step(state: LoopState) -> LoopState:
     if change <= LOOP_MIN_SCREEN_CHANGE:
         update["error"] = f"{step.step_type.value} had no visible effect on the screen."
     return state.model_copy(update=update)
+
+
+def advance_or_retry(state: LoopState) -> LoopState:
+    """
+    Node: moves the loop forward after a step, or counts a failed attempt.
+
+    If the last attempt went well, the loop moves to the next step and
+    the retry counter is reset. After the last step, the run is DONE.
+    If it failed, the retry counter goes up, and once it reaches
+    LOOP_MAX_STEP_RETRIES the whole run is marked FAILED.
+
+    When the run is DONE, step_index points one past the last step.
+
+    Args:
+        state: The current loop state, after the verify node.
+
+    Returns:
+        The updated state.
+
+    Raises:
+        LoopError: If there is no plan.
+    """
+    if state.plan is None:
+        raise LoopError("The loop has no plan to execute.")
+
+    if state.error is not None:
+        retries = state.retries + 1
+        if retries >= LOOP_MAX_STEP_RETRIES:
+            message = (
+                f"Step {state.step_index + 1} failed after {retries} attempts. "
+                f"Last error: {state.error}"
+            )
+            return state.model_copy(
+                update={
+                    "retries": retries,
+                    "status": LoopStatus.FAILED,
+                    "error": message,
+                }
+            )
+        return state.model_copy(update={"retries": retries})
+
+    next_index = state.step_index + 1
+    finished = next_index >= len(state.plan.steps)
+    return state.model_copy(
+        update={
+            "step_index": next_index,
+            "retries": 0,
+            "status": LoopStatus.DONE if finished else LoopStatus.RUNNING,
+        }
+    )
+
+
+def route_after_progress(state: LoopState) -> str:
+    """
+    Router: decides where the loop goes after the progress node.
+
+    Args:
+        state: The current loop state.
+
+    Returns:
+        "observe" to run another iteration while the run is still
+        RUNNING, or "end" once it is DONE or FAILED.
+    """
+    return "observe" if state.status == LoopStatus.RUNNING else "end"
