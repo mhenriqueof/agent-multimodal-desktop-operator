@@ -7,10 +7,17 @@ import pytest
 
 from agent.actions_graph import ActionError
 from agent.actions_schemas import ActionResult
-from agent.loop_graph import LoopError, act_on_step, observe_screen, verify_step
-from agent.loop_schemas import LoopState
+from agent.loop_graph import (
+    LoopError,
+    act_on_step,
+    advance_or_retry,
+    observe_screen,
+    route_after_progress,
+    verify_step,
+)
+from agent.loop_schemas import LoopState, LoopStatus
 from agent.planning_schemas import ActionPlan, ActionStep, StepType
-from agent.settings import LOOP_MIN_SCREEN_CHANGE
+from agent.settings import LOOP_MAX_STEP_RETRIES, LOOP_MIN_SCREEN_CHANGE
 from agent.vision_graph import VisionError
 from agent.vision_schemas import VisualTarget
 
@@ -254,3 +261,77 @@ def test_verify_step_names_the_after_screenshots_after_the_step(mock_stable, _fr
     verify_step(_loop_state(step_index=2).model_copy(update={"plan": _three_steps()}))
 
     mock_stable.assert_called_once_with("step_02_after")
+
+
+def test_advance_or_retry_requires_a_plan():
+    """Without a plan there is no next step to move to, which is a bug
+    in the loop, so it must raise."""
+    with pytest.raises(LoopError):
+        advance_or_retry(LoopState(task="Find the cheapest GTX 1060"))
+
+
+def test_advance_or_retry_moves_to_the_next_step_and_resets_retries():
+    """A good attempt moves on, and the retry counter starts fresh so
+    the next step gets all of its attempts."""
+    state = _loop_state(retries=2).model_copy(update={"plan": _three_steps()})
+
+    new_state = advance_or_retry(state)
+
+    assert new_state.step_index == 1
+    assert new_state.retries == 0
+    assert new_state.status == LoopStatus.RUNNING
+
+
+def test_advance_or_retry_marks_the_run_done_after_the_last_step():
+    """Finishing the last step ends the run successfully, with the
+    index pointing one past the end of the plan."""
+    new_state = advance_or_retry(_loop_state())
+
+    assert new_state.status == LoopStatus.DONE
+    assert new_state.step_index == 1
+
+
+def test_advance_or_retry_counts_a_failed_attempt_and_stays_on_the_step():
+    """A failed attempt stays on the same step, keeps the error for the
+    logs, and keeps the run going while attempts remain."""
+    state = _loop_state(retries=0).model_copy(update={"error": "click failed"})
+
+    new_state = advance_or_retry(state)
+
+    assert new_state.step_index == 0
+    assert new_state.retries == 1
+    assert new_state.status == LoopStatus.RUNNING
+    assert new_state.error == "click failed"
+
+
+def test_advance_or_retry_fails_the_run_when_attempts_run_out():
+    """The last allowed failure must end the run, so a broken step
+    cannot loop forever."""
+    state = _loop_state(retries=LOOP_MAX_STEP_RETRIES - 1).model_copy(
+        update={"error": "click failed"}
+    )
+
+    new_state = advance_or_retry(state)
+
+    assert new_state.status == LoopStatus.FAILED
+    assert new_state.retries == LOOP_MAX_STEP_RETRIES
+    assert new_state.error == (
+        f"Step 1 failed after {LOOP_MAX_STEP_RETRIES} attempts. "
+        "Last error: click failed"
+    )
+
+
+@pytest.mark.parametrize(
+    "status, expected",
+    [
+        (LoopStatus.RUNNING, "observe"),
+        (LoopStatus.DONE, "end"),
+        (LoopStatus.FAILED, "end"),
+    ],
+)
+def test_route_after_progress_loops_only_while_running(status, expected):
+    """Only a RUNNING run goes back for another iteration. A finished
+    or failed run must stop."""
+    state = LoopState(task="Find the cheapest GTX 1060", status=status)
+
+    assert route_after_progress(state) == expected
