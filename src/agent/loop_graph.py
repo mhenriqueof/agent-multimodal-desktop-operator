@@ -6,11 +6,11 @@ screen, acting on the current plan step, and (in later additions)
 verifying the result and routing to the next step.
 """
 
-from agent import actions_graph, vision_graph
+from agent import actions_graph, planning_graph, vision_graph
 from agent.actions_graph import ActionError
 from agent.actions_schemas import ActionState
 from agent.loop_schemas import LoopState, LoopStatus
-from agent.planning_schemas import ActionStep, StepType
+from agent.planning_schemas import ActionStep, AgentState, StepType
 from agent.screen import (
     capture_screenshot,
     screen_change_fraction,
@@ -271,3 +271,32 @@ def route_after_progress(state: LoopState) -> str:
         RUNNING, or "end" once it is DONE or FAILED.
     """
     return "observe" if state.status == LoopStatus.RUNNING else "end"
+
+
+def plan_task(state: LoopState) -> LoopState:
+    """
+    Node: asks the Brain for the action plan of the task.
+
+    A plan with no steps cannot be executed, so the run is marked
+    FAILED right away. Errors from the Brain request itself are not
+    caught: nothing in the loop could retry them meaningfully.
+
+    Args:
+        state: The current loop state, holding the raw task.
+
+    Returns:
+        The updated state, with `plan` populated, or marked FAILED if
+        the plan has no steps.
+    """
+    output = planning_graph.build_graph().invoke(AgentState(task=state.task))
+    plan = output["plan"]
+
+    if not plan.steps:
+        return state.model_copy(
+            update={
+                "plan": plan,
+                "status": LoopStatus.FAILED,
+                "error": "The Brain returned a plan with no steps.",
+            }
+        )
+    return state.model_copy(update={"plan": plan})
