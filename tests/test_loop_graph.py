@@ -13,6 +13,7 @@ from agent.loop_graph import (
     advance_or_retry,
     observe_screen,
     plan_task,
+    read_screen_step,
     route_after_progress,
     verify_step,
 )
@@ -377,3 +378,85 @@ def test_plan_task_lets_brain_errors_propagate(mock_planning):
 
     with pytest.raises(RuntimeError, match="groq down"):
         plan_task(LoopState(task="Find the cheapest GTX 1060"))
+
+
+@patch("agent.loop_graph.reading_graph.build_graph")
+def test_read_screen_step_stores_the_answer_as_an_observation(mock_reading):
+    """The step's target is the question, the answer becomes an
+    observation, and the action is recorded in the history."""
+    mock_reading.return_value.invoke.return_value = {"answer": "$79.97"}
+    state = _loop_state(
+        StepType.READ_SCREEN, target="the price of the first card"
+    ).model_copy(update={"error": "an old error"})
+
+    new_state = read_screen_step(state)
+
+    reading_input = mock_reading.return_value.invoke.call_args.args[0]
+    assert reading_input.image_path == "before.png"
+    assert reading_input.question == "the price of the first card"
+    assert new_state.observations == ["$79.97"]
+    assert [r.summary for r in new_state.history] == [
+        "Read the screen: the price of the first card"
+    ]
+    assert new_state.error is None
+
+
+@patch("agent.loop_graph.reading_graph.build_graph")
+def test_read_screen_step_keeps_earlier_observations(mock_reading):
+    """Several reads in one run must add up, in order, so the answer
+    can use all of them."""
+    mock_reading.return_value.invoke.return_value = {"answer": "second"}
+    state = _loop_state(StepType.READ_SCREEN, target="q").model_copy(
+        update={"observations": ["first"]}
+    )
+
+    new_state = read_screen_step(state)
+
+    assert new_state.observations == ["first", "second"]
+
+
+@patch("agent.loop_graph.reading_graph.build_graph")
+def test_read_screen_step_falls_back_to_the_description(mock_reading):
+    """If the Brain left the target empty, the step's description is
+    still a usable question."""
+    mock_reading.return_value.invoke.return_value = {"answer": "text"}
+
+    read_screen_step(_loop_state(StepType.READ_SCREEN, target=""))
+
+    reading_input = mock_reading.return_value.invoke.call_args.args[0]
+    assert reading_input.question == "A step"
+
+
+@patch("agent.loop_graph.reading_graph.build_graph")
+def test_read_screen_step_records_an_error_when_reading_fails(mock_reading):
+    """A failed read is an expected failure the router can retry, and
+    nothing must be added to the observations."""
+    mock_reading.return_value.invoke.side_effect = VisionError("timeout")
+
+    new_state = read_screen_step(_loop_state(StepType.READ_SCREEN, target="q"))
+
+    assert new_state.error == "read_screen failed: timeout"
+    assert new_state.observations == []
+    assert new_state.history == []
+
+
+@patch("agent.loop_graph.reading_graph.build_graph")
+def test_read_screen_step_rejects_other_step_types(mock_reading):
+    """Reaching this node with a click step means the routing is
+    broken, which is a bug, so it must raise."""
+    with pytest.raises(LoopError):
+        read_screen_step(_loop_state(StepType.CLICK))
+
+    mock_reading.assert_not_called()
+
+
+@patch("agent.loop_graph.reading_graph.build_graph")
+def test_read_screen_step_requires_a_screenshot(mock_reading):
+    """The Eyes cannot read nothing. A missing screenshot means the
+    observe node was skipped, so it must raise."""
+    with pytest.raises(LoopError):
+        read_screen_step(
+            _loop_state(StepType.READ_SCREEN, target="q", screenshot_path=None)
+        )
+
+    mock_reading.assert_not_called()
