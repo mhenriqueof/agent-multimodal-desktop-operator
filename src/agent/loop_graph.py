@@ -8,11 +8,12 @@ verifying the result and routing to the next step.
 
 from langgraph.graph import END, StateGraph
 
-from agent import actions_graph, planning_graph, vision_graph
+from agent import actions_graph, planning_graph, reading_graph, vision_graph
 from agent.actions_graph import ActionError
-from agent.actions_schemas import ActionState
+from agent.actions_schemas import ActionResult, ActionState
 from agent.loop_schemas import LoopState, LoopStatus
 from agent.planning_schemas import ActionStep, AgentState, StepType
+from agent.reading_schemas import ReadingState
 from agent.screen import (
     capture_screenshot,
     screen_change_fraction,
@@ -23,6 +24,7 @@ from agent.settings import (
     LOOP_MIN_SCREEN_CHANGE,
     LOOP_RECURSION_LIMIT,
 )
+from agent.speech import say
 from agent.vision_graph import VisionError
 from agent.vision_schemas import VisionState
 
@@ -357,3 +359,82 @@ def run_loop(task: str) -> LoopState:
         {"recursion_limit": LOOP_RECURSION_LIMIT},
     )
     return LoopState.model_validate(output)
+
+
+def read_screen_step(state: LoopState) -> LoopState:
+    """
+    Node: reads information from the latest screenshot.
+
+    Asks the reading Eyes the question held in the step's target (or its
+    description, if the target is empty) and stores the answer in
+    `observations`. Reading sends no input, so this step is not verified
+    by comparing screenshots. A failed request does not raise: it is
+    recorded in `error` so the router can decide whether to retry.
+
+    Args:
+        state: The current loop state, holding the latest screenshot.
+
+    Returns:
+        The updated state. On success, the answer is appended to
+        `observations`, a record is appended to `history`, and `error`
+        is cleared. On a failed attempt, `error` describes what went
+        wrong.
+
+    Raises:
+        LoopError: If the state is inconsistent (no plan, bad index, the
+            step is not a read_screen step, or there is no screenshot).
+    """
+    step = _current_step(state)
+    if step.step_type != StepType.READ_SCREEN:
+        raise LoopError(f"Step type '{step.step_type.value}' cannot be read.")
+    if state.screenshot_path is None:
+        raise LoopError("Cannot read the screen without a screenshot.")
+
+    question = step.target or step.description
+    try:
+        output = reading_graph.build_graph().invoke(
+            ReadingState(image_path=state.screenshot_path, question=question)
+        )
+    except VisionError as error:
+        return state.model_copy(update={"error": f"read_screen failed: {error}"})
+
+    record = ActionResult(
+        step_type=step.step_type,
+        summary=f"Read the screen: {question}",
+    )
+    return state.model_copy(
+        update={
+            "observations": [*state.observations, output["answer"]],
+            "history": [*state.history, record],
+            "error": None,
+        }
+    )
+
+
+def speak_answer(state: LoopState) -> LoopState:
+    """
+    Node: delivers the final answer to the user.
+
+    Args:
+        state: The current loop state, holding the composed answer.
+
+    Returns:
+        The updated state, with a record of the speech appended to
+        `history`.
+
+    Raises:
+        LoopError: If the state is inconsistent (no plan, bad index, the
+            step is not a speak step, or there is no answer yet).
+    """
+    step = _current_step(state)
+    if step.step_type != StepType.SPEAK:
+        raise LoopError(f"Step type '{step.step_type.value}' cannot be spoken.")
+    if state.answer is None:
+        raise LoopError("There is no answer to speak.")
+
+    say(state.answer)
+    record = ActionResult(
+        step_type=step.step_type,
+        summary=f"Said: {state.answer}",
+    )
+    return state.model_copy(update={"history": [*state.history, record], "error": None})
