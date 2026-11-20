@@ -16,6 +16,7 @@ from agent.loop_graph import (
     plan_task,
     read_screen_step,
     route_after_progress,
+    route_step,
     speak_answer,
     verify_step,
 )
@@ -507,3 +508,26 @@ def test_speak_answer_rejects_other_step_types(mock_compose, mock_say):
 
     mock_compose.assert_not_called()
     mock_say.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "step_type, expected",
+    [
+        (StepType.NAVIGATE, "act"),
+        (StepType.CLICK, "act"),
+        (StepType.TYPE_TEXT, "act"),
+        (StepType.READ_SCREEN, "read"),
+        (StepType.SPEAK, "speak"),
+    ],
+)
+def test_route_step_picks_the_node_for_the_step_type(step_type, expected):
+    """Steps that send input are acted on and verified, while reading
+    and speaking skip both because they change nothing on screen."""
+    assert route_step(_loop_state(step_type, target="")) == expected
+
+
+def test_route_step_requires_a_plan():
+    """Without a plan there is no step to route, which is a bug in the
+    loop, so it must raise."""
+    with pytest.raises(LoopError):
+        route_step(LoopState(task="Find the cheapest GTX 1060"))
