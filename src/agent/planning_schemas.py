@@ -22,6 +22,7 @@ class StepType(str, Enum):
     NAVIGATE = "navigate"
     TYPE_TEXT = "type_text"
     CLICK = "click"
+    PRESS_KEY = "press_key"
     READ_SCREEN = "read_screen"
     SPEAK = "speak"
 
@@ -34,8 +35,8 @@ class ActionStep(BaseModel):
         step_type: The category of action to perform.
         description: Human-readable summary of the step, useful for
             logging, debugging, and TTS narration.
-        target: The concrete parameter for this step (e.g. a URL to
-            navigate to, text to type, or an element to click). Empty
+        target: The concrete parameter for this step (e.g. a URL to navigate
+            to, text to type, an element to click, or a key to press). Empty
             string for steps that don't require one (e.g. read_screen).
     """
 

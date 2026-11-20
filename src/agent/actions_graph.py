@@ -15,6 +15,7 @@ from agent.actions_schemas import ActionResult, ActionState
 from agent.planning_schemas import StepType
 from agent.settings import (
     ACTIONS_ADDRESS_BAR_DELAY_SECONDS,
+    ACTIONS_ALLOWED_KEYS,
     ACTIONS_CLIPBOARD_DELAY_SECONDS,
     ACTIONS_MOVE_DURATION_SECONDS,
     ACTIONS_PASTE_SETTLE_SECONDS,
@@ -168,6 +169,37 @@ def _navigate(state: ActionState) -> ActionResult:
     )
 
 
+def _press_key(state: ActionState) -> ActionResult:
+    """
+    Presses a single key on the keyboard.
+
+    Only the keys in ACTIONS_ALLOWED_KEYS can be pressed, so that a
+    faulty plan cannot trigger keys like the Windows key or Delete.
+
+    Args:
+        state: The action state, whose step target is the key name
+            (case and surrounding spaces are ignored).
+
+    Returns:
+        A record of the key that was sent.
+
+    Raises:
+        ActionError: If there is no key, or it is not an allowed key.
+    """
+    key = state.step.target.strip().lower()
+    if not key:
+        raise ActionError("A press_key step needs a key in its target.")
+    if key not in ACTIONS_ALLOWED_KEYS:
+        allowed = ", ".join(sorted(ACTIONS_ALLOWED_KEYS))
+        raise ActionError(f"Key '{key}' is not allowed. Allowed keys: {allowed}.")
+
+    pyautogui.press(key)
+    return ActionResult(
+        step_type=StepType.PRESS_KEY,
+        summary=f"Pressed {key}.",
+    )
+
+
 def perform_action(state: ActionState) -> ActionState:
     """
     Node: performs the plan step in State on the desktop.
@@ -192,6 +224,8 @@ def perform_action(state: ActionState) -> ActionState:
         result = _type_text(state)
     elif step_type == StepType.NAVIGATE:
         result = _navigate(state)
+    elif step_type == StepType.PRESS_KEY:
+        result = _press_key(state)
     else:
         raise ActionError(f"Step type '{step_type.value}' is not supported yet.")
 

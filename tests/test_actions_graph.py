@@ -13,6 +13,7 @@ from agent.actions_graph import (
     _configure_input,
     _navigate,
     _paste_text,
+    _press_key,
     _type_text,
     build_graph,
     perform_action,
@@ -45,6 +46,15 @@ def _navigate_state(url: str) -> ActionState:
         step_type=StepType.NAVIGATE,
         description="Open the store",
         target=url,
+    )
+    return ActionState(step=step)
+
+
+def _press_state(key: str) -> ActionState:
+    step = ActionStep(
+        step_type=StepType.PRESS_KEY,
+        description="Submit the search",
+        target=key,
     )
     return ActionState(step=step)
 
@@ -299,3 +309,55 @@ def test_build_graph_runs_end_to_end(_configure, _size, _move, _click_call):
     output = graph.invoke(_click_state())
 
     assert output["result"].step_type == StepType.CLICK
+
+
+@patch("agent.actions_graph.pyautogui.press")
+def test_press_key_presses_the_key_and_records_it(mock_press):
+    """The step's target is the key to press, and the record says
+    exactly what was sent."""
+    result = _press_key(_press_state("enter"))
+
+    mock_press.assert_called_once_with("enter")
+    assert result.step_type == StepType.PRESS_KEY
+    assert result.summary == "Pressed enter."
+
+
+@patch("agent.actions_graph.pyautogui.press")
+def test_press_key_ignores_case_and_surrounding_spaces(mock_press):
+    """The key name comes from an LLM, so ' Enter ' must still work."""
+    _press_key(_press_state(" Enter "))
+
+    mock_press.assert_called_once_with("enter")
+
+
+@patch("agent.actions_graph.pyautogui.press")
+def test_press_key_requires_a_key(mock_press):
+    """An empty target means there is nothing to press, and no key
+    must be sent blindly."""
+    with pytest.raises(ActionError):
+        _press_key(_press_state(""))
+
+    mock_press.assert_not_called()
+
+
+@pytest.mark.parametrize("key", ["win", "delete"])
+@patch("agent.actions_graph.pyautogui.press")
+def test_press_key_refuses_keys_outside_the_allowlist(mock_press, key):
+    """A faulty plan must not be able to press keys that can do
+    damage, so anything outside the allowlist is rejected."""
+    with pytest.raises(ActionError, match="not allowed"):
+        _press_key(_press_state(key))
+
+    mock_press.assert_not_called()
+
+
+@patch("agent.actions_graph.pyautogui.press")
+@patch("agent.actions_graph._configure_input")
+def test_perform_action_routes_press_key_steps(_configure, mock_press):
+    """The Node must hand press_key steps to the key handler instead
+    of rejecting them as unsupported."""
+    result_state = perform_action(_press_state("enter"))
+
+    mock_press.assert_called_once_with("enter")
+    assert result_state.result is not None
+    assert result_state.result.step_type == StepType.PRESS_KEY
