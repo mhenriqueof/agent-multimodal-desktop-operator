@@ -19,8 +19,9 @@ _SYSTEM_PROMPT = (
     "question using only what is visible in the image.\n\n"
     "Reply in plain text with no markdown formatting, as briefly as "
     "possible, with no preamble. "
-    "Copy names and prices exactly as they appear on the screen, "
-    "including currency symbols. Do not guess: if the information is "
+    "Copy names, numbers, dates, scores and prices exactly as they "
+    "appear on the screen, including units and currency symbols. Do "
+    "not guess: if the information is "
     "not visible, say so and describe what you see instead."
 )
 
