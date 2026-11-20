@@ -30,7 +30,7 @@ from agent.vision_graph import VisionError
 from agent.vision_schemas import VisionState
 
 _VERIFIED_STEP_TYPES = frozenset(
-    {StepType.CLICK, StepType.TYPE_TEXT, StepType.NAVIGATE}
+    {StepType.CLICK, StepType.TYPE_TEXT, StepType.NAVIGATE, StepType.PRESS_KEY}
 )
 
 
@@ -176,8 +176,8 @@ def verify_step(state: LoopState) -> LoopState:
     Node: checks that the last action had a visible effect on the screen.
 
     Waits until the screen is stable, then compares it with the screenshot
-    taken before the action. Only the steps that send input (click,
-    type_text, navigate) are verified. If the action already failed,
+    taken before the action. Only the steps that send input (click, type_text,
+    navigate, press_key) are verified. If the action already failed,
     or the step type sends no input, the state is returned as it is.
 
     This only detects whether the screen reacted at all, not whether it

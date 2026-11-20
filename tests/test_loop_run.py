@@ -19,6 +19,7 @@ _TARGETS = {
     StepType.TYPE_TEXT: "GTX 1060",
     StepType.READ_SCREEN: "the price of the first card",
     StepType.SPEAK: "",
+    StepType.PRESS_KEY: "enter",
 }
 
 
@@ -179,3 +180,17 @@ def test_run_loop_retries_a_failed_read(world):
     assert state.status == LoopStatus.DONE
     assert state.observations == ["MSI card, $79.97"]
     assert state.error is None
+
+
+def test_run_loop_sends_press_key_through_act_and_verify(world):
+    """A key press goes through the same path as the other input
+    steps: it is sent by the Hands and checked on screen afterwards."""
+    world.planning.return_value.invoke.return_value = {
+        "plan": _plan(StepType.TYPE_TEXT, StepType.PRESS_KEY)
+    }
+
+    state = run_loop("Find the cheapest GTX 1060")
+
+    assert state.status == LoopStatus.DONE
+    assert _sent_step_types(world) == [StepType.TYPE_TEXT, StepType.PRESS_KEY]
+    assert world.change.call_count == 2

@@ -518,6 +518,7 @@ def test_speak_answer_rejects_other_step_types(mock_compose, mock_say):
         (StepType.TYPE_TEXT, "act"),
         (StepType.READ_SCREEN, "read"),
         (StepType.SPEAK, "speak"),
+        (StepType.PRESS_KEY, "act"),
     ],
 )
 def test_route_step_picks_the_node_for_the_step_type(step_type, expected):
@@ -531,3 +532,13 @@ def test_route_step_requires_a_plan():
     loop, so it must raise."""
     with pytest.raises(LoopError):
         route_step(LoopState(task="Find the cheapest GTX 1060"))
+
+
+@patch("agent.loop_graph.screen_change_fraction", return_value=0.0)
+@patch("agent.loop_graph.wait_until_stable", return_value=("after.png", True))
+def test_verify_step_checks_press_key_steps(_stable, _fraction):
+    """A key press sends input, so a dead screen afterwards must be
+    reported like for any other input step."""
+    new_state = verify_step(_loop_state(StepType.PRESS_KEY, target="enter"))
+
+    assert new_state.error == "press_key had no visible effect on the screen."
