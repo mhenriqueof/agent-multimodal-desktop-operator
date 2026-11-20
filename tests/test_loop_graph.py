@@ -7,6 +7,7 @@ import pytest
 
 from agent.actions_graph import ActionError
 from agent.actions_schemas import ActionResult
+from agent.answering import AnswerError
 from agent.loop_graph import (
     LoopError,
     act_on_step,
@@ -15,6 +16,7 @@ from agent.loop_graph import (
     plan_task,
     read_screen_step,
     route_after_progress,
+    speak_answer,
     verify_step,
 )
 from agent.loop_schemas import LoopState, LoopStatus
@@ -460,3 +462,48 @@ def test_read_screen_step_requires_a_screenshot(mock_reading):
         )
 
     mock_reading.assert_not_called()
+
+
+@patch("agent.loop_graph.say")
+@patch("agent.loop_graph.compose_answer_text", return_value="It costs $79.97.")
+def test_speak_answer_composes_says_and_stores_the_answer(mock_compose, mock_say):
+    """The answer is written from the task and the observations, said
+    out loud, kept in the state and recorded in the history."""
+    state = _loop_state(StepType.SPEAK, target="").model_copy(
+        update={"observations": ["MSI card, $79.97"], "error": "an old error"}
+    )
+
+    new_state = speak_answer(state)
+
+    mock_compose.assert_called_once_with(
+        "Find the cheapest GTX 1060", ["MSI card, $79.97"]
+    )
+    mock_say.assert_called_once_with("It costs $79.97.")
+    assert new_state.answer == "It costs $79.97."
+    assert [r.summary for r in new_state.history] == ["Said: It costs $79.97."]
+    assert new_state.error is None
+
+
+@patch("agent.loop_graph.say")
+@patch("agent.loop_graph.compose_answer_text", side_effect=AnswerError("empty"))
+def test_speak_answer_records_an_error_when_composing_fails(_compose, mock_say):
+    """A failed composition is an expected failure the router can retry,
+    and nothing must be said."""
+    new_state = speak_answer(_loop_state(StepType.SPEAK, target=""))
+
+    assert new_state.error == "speak failed: empty"
+    assert new_state.answer is None
+    assert new_state.history == []
+    mock_say.assert_not_called()
+
+
+@patch("agent.loop_graph.say")
+@patch("agent.loop_graph.compose_answer_text")
+def test_speak_answer_rejects_other_step_types(mock_compose, mock_say):
+    """Reaching this node with a click step means the routing is
+    broken, which is a bug, so it must raise."""
+    with pytest.raises(LoopError):
+        speak_answer(_loop_state(StepType.CLICK))
+
+    mock_compose.assert_not_called()
+    mock_say.assert_not_called()

@@ -11,6 +11,7 @@ from langgraph.graph import END, StateGraph
 from agent import actions_graph, planning_graph, reading_graph, vision_graph
 from agent.actions_graph import ActionError
 from agent.actions_schemas import ActionResult, ActionState
+from agent.answering import AnswerError, compose_answer_text
 from agent.loop_schemas import LoopState, LoopStatus
 from agent.planning_schemas import ActionStep, AgentState, StepType
 from agent.reading_schemas import ReadingState
@@ -413,28 +414,42 @@ def read_screen_step(state: LoopState) -> LoopState:
 
 def speak_answer(state: LoopState) -> LoopState:
     """
-    Node: delivers the final answer to the user.
+    Node: composes the final answer from the observations and says it.
+
+    The Brain writes the answer from the task and everything the Eyes
+    read during the run. A failed composition does not raise: it is
+    recorded in `error` so the router can decide whether to retry.
 
     Args:
-        state: The current loop state, holding the composed answer.
+        state: The current loop state, holding the observations.
 
     Returns:
-        The updated state, with a record of the speech appended to
-        `history`.
+        The updated state. On success, `answer` holds the spoken text, a
+        record is appended to `history`, and `error` is cleared. On a
+        failed attempt, `error` describes what went wrong.
 
     Raises:
-        LoopError: If the state is inconsistent (no plan, bad index, the
-            step is not a speak step, or there is no answer yet).
+        LoopError: If the state is inconsistent (no plan, bad index, or
+            the step is not a speak step).
     """
     step = _current_step(state)
     if step.step_type != StepType.SPEAK:
         raise LoopError(f"Step type '{step.step_type.value}' cannot be spoken.")
-    if state.answer is None:
-        raise LoopError("There is no answer to speak.")
 
-    say(state.answer)
+    try:
+        answer = compose_answer_text(state.task, state.observations)
+    except AnswerError as error:
+        return state.model_copy(update={"error": f"speak failed: {error}"})
+
+    say(answer)
     record = ActionResult(
         step_type=step.step_type,
-        summary=f"Said: {state.answer}",
+        summary=f"Said: {answer}",
     )
-    return state.model_copy(update={"history": [*state.history, record], "error": None})
+    return state.model_copy(
+        update={
+            "answer": answer,
+            "history": [*state.history, record],
+            "error": None,
+        }
+    )
