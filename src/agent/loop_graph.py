@@ -330,11 +330,11 @@ def build_graph():
 
     routes = {"observe": "observe_screen", "end": END}
     graph.set_entry_point("plan_task")
-    graph.add_conditional_edges("plan_task", route_after_progress, routes) # type: ignore
+    graph.add_conditional_edges("plan_task", route_after_progress, routes)  # type: ignore
     graph.add_edge("observe_screen", "act_on_step")
     graph.add_edge("act_on_step", "verify_step")
     graph.add_edge("verify_step", "advance_or_retry")
-    graph.add_conditional_edges("advance_or_retry", route_after_progress, routes) # type: ignore
+    graph.add_conditional_edges("advance_or_retry", route_after_progress, routes)  # type: ignore
     return graph.compile()
 
 
