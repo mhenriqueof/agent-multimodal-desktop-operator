@@ -10,12 +10,15 @@ from agent.loop_graph import run_loop
 from agent.loop_schemas import LoopStatus
 from agent.planning_schemas import ActionPlan, ActionStep, StepType
 from agent.settings import LOOP_MAX_STEP_RETRIES, LOOP_RECURSION_LIMIT
+from agent.vision_graph import VisionError
 from agent.vision_schemas import VisualTarget
 
 _TARGETS = {
     StepType.NAVIGATE: "https://www.amazon.com",
     StepType.CLICK: "the search bar at the top of the page",
     StepType.TYPE_TEXT: "GTX 1060",
+    StepType.READ_SCREEN: "the price of the first card",
+    StepType.SPEAK: "",
 }
 
 
@@ -129,3 +132,50 @@ def test_run_loop_sets_the_recursion_limit(mock_build):
     config = mock_build.return_value.invoke.call_args.args[1]
     assert config == {"recursion_limit": LOOP_RECURSION_LIMIT}
     assert state.task == "Find the card"
+
+
+def test_run_loop_reads_the_screen_and_speaks_the_answer(world):
+    """The full demo shape: input steps are acted on and verified, then
+    the read and speak steps skip both, and the answer is said."""
+    world.planning.return_value.invoke.return_value = {
+        "plan": _plan(StepType.CLICK, StepType.READ_SCREEN, StepType.SPEAK)
+    }
+    with (
+        patch("agent.loop_graph.reading_graph.build_graph") as reading,
+        patch(
+            "agent.loop_graph.compose_answer_text",
+            return_value="It costs $79.97.",
+        ) as compose,
+        patch("agent.loop_graph.say") as say,
+    ):
+        reading.return_value.invoke.return_value = {"answer": "MSI card, $79.97"}
+
+        state = run_loop("Find the cheapest GTX 1060")
+
+    assert state.status == LoopStatus.DONE
+    assert state.observations == ["MSI card, $79.97"]
+    assert state.answer == "It costs $79.97."
+    compose.assert_called_once_with("Find the cheapest GTX 1060", ["MSI card, $79.97"])
+    say.assert_called_once_with("It costs $79.97.")
+    assert _sent_step_types(world) == [StepType.CLICK]
+    assert world.change.call_count == 1
+
+
+def test_run_loop_retries_a_failed_read(world):
+    """A failed read is retried like any other step, and the answer
+    that finally comes back is kept once."""
+    world.planning.return_value.invoke.return_value = {
+        "plan": _plan(StepType.READ_SCREEN)
+    }
+    with patch("agent.loop_graph.reading_graph.build_graph") as reading:
+        reading.return_value.invoke.side_effect = [
+            VisionError("timeout"),
+            {"answer": "MSI card, $79.97"},
+        ]
+
+        state = run_loop("Find the cheapest GTX 1060")
+
+    assert reading.return_value.invoke.call_count == 2
+    assert state.status == LoopStatus.DONE
+    assert state.observations == ["MSI card, $79.97"]
+    assert state.error is None
