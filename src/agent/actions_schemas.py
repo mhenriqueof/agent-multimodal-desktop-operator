@@ -38,6 +38,9 @@ class ActionState(BaseModel):
             (e.g. click). None otherwise.
         y: Vertical pixel coordinate, for steps that need one
             (e.g. click). None otherwise.
+        replace_existing: Whether a type_text step should first select
+            all text in the focused field, so the typed text replaces
+            it instead of being added to it. Used on retries.
         result: The record of the performed action. None until the
             actions node has run.
     """
@@ -45,4 +48,5 @@ class ActionState(BaseModel):
     step: ActionStep
     x: int | None = None
     y: int | None = None
+    replace_existing: bool = False
     result: ActionResult | None = None

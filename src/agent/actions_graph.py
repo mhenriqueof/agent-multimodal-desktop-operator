@@ -15,6 +15,7 @@ from agent.actions_schemas import ActionResult, ActionState
 from agent.planning_schemas import StepType
 from agent.settings import (
     ACTIONS_ADDRESS_BAR_DELAY_SECONDS,
+    ACTIONS_ALLOWED_KEYS,
     ACTIONS_CLIPBOARD_DELAY_SECONDS,
     ACTIONS_MOVE_DURATION_SECONDS,
     ACTIONS_PASTE_SETTLE_SECONDS,
@@ -111,7 +112,8 @@ def _click(state: ActionState) -> ActionResult:
 
 def _type_text(state: ActionState) -> ActionResult:
     """
-    Types the step's target text into the currently focused window.
+    Types the step's target text into the currently focused window. On a retry,
+    the existing text in the field is selected first so it gets replaced.
 
     Args:
         state: The action state, whose step target is the text to type.
@@ -126,7 +128,10 @@ def _type_text(state: ActionState) -> ActionResult:
     if not text:
         raise ActionError("A type_text step needs text in its target.")
 
+    if state.replace_existing:
+        pyautogui.hotkey("ctrl", "a")
     _paste_text(text)
+
     return ActionResult(
         step_type=StepType.TYPE_TEXT,
         summary=f"Typed {len(text)} characters.",
@@ -164,6 +169,37 @@ def _navigate(state: ActionState) -> ActionResult:
     )
 
 
+def _press_key(state: ActionState) -> ActionResult:
+    """
+    Presses a single key on the keyboard.
+
+    Only the keys in ACTIONS_ALLOWED_KEYS can be pressed, so that a
+    faulty plan cannot trigger keys like the Windows key or Delete.
+
+    Args:
+        state: The action state, whose step target is the key name
+            (case and surrounding spaces are ignored).
+
+    Returns:
+        A record of the key that was sent.
+
+    Raises:
+        ActionError: If there is no key, or it is not an allowed key.
+    """
+    key = state.step.target.strip().lower()
+    if not key:
+        raise ActionError("A press_key step needs a key in its target.")
+    if key not in ACTIONS_ALLOWED_KEYS:
+        allowed = ", ".join(sorted(ACTIONS_ALLOWED_KEYS))
+        raise ActionError(f"Key '{key}' is not allowed. Allowed keys: {allowed}.")
+
+    pyautogui.press(key)
+    return ActionResult(
+        step_type=StepType.PRESS_KEY,
+        summary=f"Pressed {key}.",
+    )
+
+
 def perform_action(state: ActionState) -> ActionState:
     """
     Node: performs the plan step in State on the desktop.
@@ -188,10 +224,18 @@ def perform_action(state: ActionState) -> ActionState:
         result = _type_text(state)
     elif step_type == StepType.NAVIGATE:
         result = _navigate(state)
+    elif step_type == StepType.PRESS_KEY:
+        result = _press_key(state)
     else:
         raise ActionError(f"Step type '{step_type.value}' is not supported yet.")
 
-    return ActionState(step=state.step, x=state.x, y=state.y, result=result)
+    return ActionState(
+        step=state.step,
+        x=state.x,
+        y=state.y,
+        replace_existing=state.replace_existing,
+        result=result,
+    )
 
 
 def build_graph():

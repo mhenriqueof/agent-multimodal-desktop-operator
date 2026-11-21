@@ -1,0 +1,544 @@
+"""Tests for the perception-action loop nodes."""
+
+from unittest.mock import patch
+
+import pyautogui
+import pytest
+
+from agent.actions_graph import ActionError
+from agent.actions_schemas import ActionResult
+from agent.answering import AnswerError
+from agent.loop_graph import (
+    LoopError,
+    act_on_step,
+    advance_or_retry,
+    observe_screen,
+    plan_task,
+    read_screen_step,
+    route_after_progress,
+    route_step,
+    speak_answer,
+    verify_step,
+)
+from agent.loop_schemas import LoopState, LoopStatus
+from agent.planning_schemas import ActionPlan, ActionStep, StepType
+from agent.settings import LOOP_MAX_STEP_RETRIES, LOOP_MIN_SCREEN_CHANGE
+from agent.vision_graph import VisionError
+from agent.vision_schemas import VisualTarget
+
+
+def _loop_state(
+    step_type: StepType = StepType.CLICK,
+    target: str = "the search bar at the top of the page",
+    screenshot_path: str | None = "before.png",
+    step_index: int = 0,
+    retries: int = 0,
+) -> LoopState:
+    step = ActionStep(step_type=step_type, description="A step", target=target)
+    return LoopState(
+        task="Find the cheapest GTX 1060",
+        plan=ActionPlan(goal="Find the card", steps=[step]),
+        screenshot_path=screenshot_path,
+        step_index=step_index,
+        retries=retries,
+    )
+
+
+def _found(x: int = 842, y: int = 402) -> dict:
+    return {"result": VisualTarget(found=True, x=x, y=y, reasoning="Seen it.")}
+
+
+def _sent(step_type: StepType, summary: str) -> dict:
+    return {"result": ActionResult(step_type=step_type, summary=summary)}
+
+
+def _three_steps() -> ActionPlan:
+    step = ActionStep(step_type=StepType.CLICK, description="A step", target="x")
+    return ActionPlan(goal="Find the card", steps=[step, step, step])
+
+
+@patch("agent.loop_graph.capture_screenshot", return_value="shot.png")
+def test_observe_screen_stores_the_new_screenshot(mock_capture):
+    """The before-screenshot is named after the step and saved in the
+    state, without modifying the state that was passed in."""
+    state = _loop_state(step_index=3, screenshot_path=None)
+
+    new_state = observe_screen(state)
+
+    mock_capture.assert_called_once_with("step_03_before")
+    assert new_state.screenshot_path == "shot.png"
+    assert state.screenshot_path is None
+
+
+def test_act_on_step_requires_a_plan():
+    """Without a plan there is nothing to execute. This is a bug in
+    the loop, not a failed attempt, so it must raise."""
+    with pytest.raises(LoopError):
+        act_on_step(LoopState(task="Find the cheapest GTX 1060"))
+
+
+@pytest.mark.parametrize("index", [1, -1])
+def test_act_on_step_rejects_a_step_index_outside_the_plan(index):
+    """Both past the end and negative indexes must fail, since a
+    negative index would silently pick the last step."""
+    with pytest.raises(LoopError):
+        act_on_step(_loop_state(step_index=index))
+
+
+@patch("agent.loop_graph.actions_graph.build_graph")
+@patch("agent.loop_graph.vision_graph.build_graph")
+def test_act_on_step_locates_then_clicks_and_records_it(mock_vision, mock_actions):
+    """A click asks the Eyes where the target is, then sends exactly
+    those coordinates to the Hands, and records the action."""
+    mock_vision.return_value.invoke.return_value = _found(842, 402)
+    mock_actions.return_value.invoke.return_value = _sent(
+        StepType.CLICK, "Clicked at (842, 402)."
+    )
+
+    new_state = act_on_step(_loop_state())
+
+    vision_input = mock_vision.return_value.invoke.call_args.args[0]
+    assert vision_input.image_path == "before.png"
+    assert vision_input.target_description == "the search bar at the top of the page"
+    action_input = mock_actions.return_value.invoke.call_args.args[0]
+    assert (action_input.x, action_input.y) == (842, 402)
+    assert [r.summary for r in new_state.history] == ["Clicked at (842, 402)."]
+    assert new_state.error is None
+
+
+@patch("agent.loop_graph.actions_graph.build_graph")
+@patch("agent.loop_graph.vision_graph.build_graph")
+def test_act_on_step_records_an_error_when_the_element_is_not_found(
+    mock_vision, mock_actions
+):
+    """A missing element is an expected failure the router can retry,
+    so it is recorded and nothing must be clicked blindly."""
+    mock_vision.return_value.invoke.return_value = {
+        "result": VisualTarget(found=False, reasoning="I see a login page instead")
+    }
+
+    new_state = act_on_step(_loop_state())
+
+    assert new_state.error is not None
+    assert "login page" in new_state.error
+    assert new_state.history == []
+    mock_actions.assert_not_called()
+
+
+@patch("agent.loop_graph.vision_graph.build_graph")
+def test_act_on_step_records_an_error_when_the_vision_request_fails(mock_vision):
+    """A failed model request is also an expected failure, and the
+    message must say which step it happened on."""
+    mock_vision.return_value.invoke.side_effect = VisionError("timeout")
+
+    new_state = act_on_step(_loop_state())
+
+    assert new_state.error == "click failed: timeout"
+    assert new_state.history == []
+
+
+@patch("agent.loop_graph.vision_graph.build_graph")
+def test_act_on_step_requires_a_screenshot_to_click(mock_vision):
+    """The Eyes cannot look at nothing. A missing screenshot means the
+    observe node was skipped, which is a bug, so it must raise."""
+    with pytest.raises(LoopError):
+        act_on_step(_loop_state(screenshot_path=None))
+
+    mock_vision.assert_not_called()
+
+
+@pytest.mark.parametrize("retries, expected", [(0, False), (2, True)])
+@patch("agent.loop_graph.actions_graph.build_graph")
+@patch("agent.loop_graph.vision_graph.build_graph")
+def test_act_on_step_replaces_text_only_on_retries(
+    mock_vision, mock_actions, retries, expected
+):
+    """The first typing attempt only adds text. A retry replaces it,
+    otherwise the text would be duplicated in the field."""
+    mock_actions.return_value.invoke.return_value = _sent(
+        StepType.TYPE_TEXT, "Typed 8 characters."
+    )
+
+    act_on_step(_loop_state(StepType.TYPE_TEXT, target="GTX 1060", retries=retries))
+
+    action_input = mock_actions.return_value.invoke.call_args.args[0]
+    assert action_input.replace_existing is expected
+    mock_vision.assert_not_called()
+
+
+@patch("agent.loop_graph.actions_graph.build_graph")
+def test_act_on_step_records_an_error_when_the_hands_refuse(mock_actions):
+    """Invalid input is recorded as a failed attempt instead of
+    ending the run."""
+    mock_actions.return_value.invoke.side_effect = ActionError("no text")
+
+    new_state = act_on_step(_loop_state(StepType.TYPE_TEXT, target=""))
+
+    assert new_state.error == "type_text failed: no text"
+    assert new_state.history == []
+
+
+@patch("agent.loop_graph.actions_graph.build_graph")
+def test_act_on_step_lets_the_failsafe_pass_through(mock_actions):
+    """The emergency brake must stop the whole run, not be recorded
+    as an error that the router might retry."""
+    mock_actions.return_value.invoke.side_effect = pyautogui.FailSafeException()
+
+    with pytest.raises(pyautogui.FailSafeException):
+        act_on_step(_loop_state(StepType.TYPE_TEXT, target="GTX 1060"))
+
+
+@patch("agent.loop_graph.wait_until_stable")
+def test_verify_step_skips_when_the_action_already_failed(mock_stable):
+    """If the action failed there is nothing to verify, and the real
+    cause must not be replaced by a vaguer message."""
+    state = _loop_state().model_copy(update={"error": "click failed: timeout"})
+
+    new_state = verify_step(state)
+
+    assert new_state == state
+    mock_stable.assert_not_called()
+
+
+@pytest.mark.parametrize("step_type", [StepType.READ_SCREEN, StepType.SPEAK])
+@patch("agent.loop_graph.wait_until_stable")
+def test_verify_step_skips_steps_that_send_no_input(mock_stable, step_type):
+    """Steps that touch neither mouse nor keyboard must not be asked
+    to change the screen, or they would fail forever."""
+    state = _loop_state(step_type, target="")
+
+    new_state = verify_step(state)
+
+    assert new_state == state
+    mock_stable.assert_not_called()
+
+
+@patch("agent.loop_graph.wait_until_stable")
+def test_verify_step_requires_a_before_screenshot(mock_stable):
+    """Without the "before" image there is nothing to compare, which
+    means the observe node was skipped. That is a bug, so it raises."""
+    with pytest.raises(LoopError):
+        verify_step(_loop_state(screenshot_path=None))
+
+    mock_stable.assert_not_called()
+
+
+@patch("agent.loop_graph.screen_change_fraction", return_value=0.5)
+@patch("agent.loop_graph.wait_until_stable", return_value=("after.png", True))
+def test_verify_step_accepts_a_screen_that_reacted(_stable, _fraction):
+    """A visible change means the input landed. The screenshots are
+    rotated so the next step starts from the newest one."""
+    new_state = verify_step(_loop_state())
+
+    assert new_state.error is None
+    assert new_state.screenshot_path == "after.png"
+    assert new_state.previous_screenshot_path == "before.png"
+
+
+@patch("agent.loop_graph.screen_change_fraction", return_value=0.0)
+@patch("agent.loop_graph.wait_until_stable", return_value=("after.png", True))
+def test_verify_step_records_an_error_when_nothing_changed(_stable, _fraction):
+    """A dead screen is what a lost input looks like, so the error
+    must say which step it was for the router and the logs."""
+    new_state = verify_step(_loop_state(StepType.NAVIGATE, target="https://a.com"))
+
+    assert new_state.error == "navigate had no visible effect on the screen."
+    assert new_state.screenshot_path == "after.png"
+
+
+@patch(
+    "agent.loop_graph.screen_change_fraction",
+    return_value=LOOP_MIN_SCREEN_CHANGE,
+)
+@patch("agent.loop_graph.wait_until_stable", return_value=("after.png", True))
+def test_verify_step_treats_the_threshold_as_no_reaction(_stable, _fraction):
+    """A change exactly at the threshold is still too small, which
+    matches how "stable" is defined elsewhere."""
+    new_state = verify_step(_loop_state())
+
+    assert new_state.error is not None
+
+
+@patch("agent.loop_graph.screen_change_fraction", return_value=0.5)
+@patch("agent.loop_graph.wait_until_stable", return_value=("after.png", True))
+def test_verify_step_names_the_after_screenshots_after_the_step(mock_stable, _fraction):
+    """The files must be traceable to their step when debugging."""
+    verify_step(_loop_state(step_index=2).model_copy(update={"plan": _three_steps()}))
+
+    mock_stable.assert_called_once_with("step_02_after")
+
+
+def test_advance_or_retry_requires_a_plan():
+    """Without a plan there is no next step to move to, which is a bug
+    in the loop, so it must raise."""
+    with pytest.raises(LoopError):
+        advance_or_retry(LoopState(task="Find the cheapest GTX 1060"))
+
+
+def test_advance_or_retry_moves_to_the_next_step_and_resets_retries():
+    """A good attempt moves on, and the retry counter starts fresh so
+    the next step gets all of its attempts."""
+    state = _loop_state(retries=2).model_copy(update={"plan": _three_steps()})
+
+    new_state = advance_or_retry(state)
+
+    assert new_state.step_index == 1
+    assert new_state.retries == 0
+    assert new_state.status == LoopStatus.RUNNING
+
+
+def test_advance_or_retry_marks_the_run_done_after_the_last_step():
+    """Finishing the last step ends the run successfully, with the
+    index pointing one past the end of the plan."""
+    new_state = advance_or_retry(_loop_state())
+
+    assert new_state.status == LoopStatus.DONE
+    assert new_state.step_index == 1
+
+
+def test_advance_or_retry_counts_a_failed_attempt_and_stays_on_the_step():
+    """A failed attempt stays on the same step, keeps the error for the
+    logs, and keeps the run going while attempts remain."""
+    state = _loop_state(retries=0).model_copy(update={"error": "click failed"})
+
+    new_state = advance_or_retry(state)
+
+    assert new_state.step_index == 0
+    assert new_state.retries == 1
+    assert new_state.status == LoopStatus.RUNNING
+    assert new_state.error == "click failed"
+
+
+def test_advance_or_retry_fails_the_run_when_attempts_run_out():
+    """The last allowed failure must end the run, so a broken step
+    cannot loop forever."""
+    state = _loop_state(retries=LOOP_MAX_STEP_RETRIES - 1).model_copy(
+        update={"error": "click failed"}
+    )
+
+    new_state = advance_or_retry(state)
+
+    assert new_state.status == LoopStatus.FAILED
+    assert new_state.retries == LOOP_MAX_STEP_RETRIES
+    assert new_state.error == (
+        f"Step 1 failed after {LOOP_MAX_STEP_RETRIES} attempts. "
+        "Last error: click failed"
+    )
+
+
+@pytest.mark.parametrize(
+    "status, expected",
+    [
+        (LoopStatus.RUNNING, "observe"),
+        (LoopStatus.DONE, "end"),
+        (LoopStatus.FAILED, "end"),
+    ],
+)
+def test_route_after_progress_loops_only_while_running(status, expected):
+    """Only a RUNNING run goes back for another iteration. A finished
+    or failed run must stop."""
+    state = LoopState(task="Find the cheapest GTX 1060", status=status)
+
+    assert route_after_progress(state) == expected
+
+
+@patch("agent.loop_graph.planning_graph.build_graph")
+def test_plan_task_stores_the_plan_and_keeps_running(mock_planning):
+    """The Brain gets the raw task, and a plan with steps lets the
+    run continue."""
+    plan = _three_steps()
+    mock_planning.return_value.invoke.return_value = {"plan": plan}
+
+    new_state = plan_task(LoopState(task="Find the cheapest GTX 1060"))
+
+    planning_input = mock_planning.return_value.invoke.call_args.args[0]
+    assert planning_input.task == "Find the cheapest GTX 1060"
+    assert new_state.plan == plan
+    assert new_state.status == LoopStatus.RUNNING
+    assert new_state.error is None
+
+
+@patch("agent.loop_graph.planning_graph.build_graph")
+def test_plan_task_fails_the_run_when_the_plan_has_no_steps(mock_planning):
+    """A plan with no steps cannot be executed, so the run must stop
+    here with a clear reason instead of failing later with a confusing
+    index error."""
+    empty_plan = ActionPlan(goal="Find the card", steps=[])
+    mock_planning.return_value.invoke.return_value = {"plan": empty_plan}
+
+    new_state = plan_task(LoopState(task="Find the cheapest GTX 1060"))
+
+    assert new_state.status == LoopStatus.FAILED
+    assert new_state.error == "The Brain returned a plan with no steps."
+    assert new_state.plan == empty_plan
+
+
+@patch("agent.loop_graph.planning_graph.build_graph")
+def test_plan_task_lets_brain_errors_propagate(mock_planning):
+    """A failed Brain request (network, API key) is not something the
+    loop can retry, so it must not be disguised as a normal failure."""
+    mock_planning.return_value.invoke.side_effect = RuntimeError("groq down")
+
+    with pytest.raises(RuntimeError, match="groq down"):
+        plan_task(LoopState(task="Find the cheapest GTX 1060"))
+
+
+@patch("agent.loop_graph.reading_graph.build_graph")
+def test_read_screen_step_stores_the_answer_as_an_observation(mock_reading):
+    """The step's target is the question, the answer becomes an
+    observation, and the action is recorded in the history."""
+    mock_reading.return_value.invoke.return_value = {"answer": "$79.97"}
+    state = _loop_state(
+        StepType.READ_SCREEN, target="the price of the first card"
+    ).model_copy(update={"error": "an old error"})
+
+    new_state = read_screen_step(state)
+
+    reading_input = mock_reading.return_value.invoke.call_args.args[0]
+    assert reading_input.image_path == "before.png"
+    assert reading_input.question == "the price of the first card"
+    assert new_state.observations == ["$79.97"]
+    assert [r.summary for r in new_state.history] == [
+        "Read the screen: the price of the first card"
+    ]
+    assert new_state.error is None
+
+
+@patch("agent.loop_graph.reading_graph.build_graph")
+def test_read_screen_step_keeps_earlier_observations(mock_reading):
+    """Several reads in one run must add up, in order, so the answer
+    can use all of them."""
+    mock_reading.return_value.invoke.return_value = {"answer": "second"}
+    state = _loop_state(StepType.READ_SCREEN, target="q").model_copy(
+        update={"observations": ["first"]}
+    )
+
+    new_state = read_screen_step(state)
+
+    assert new_state.observations == ["first", "second"]
+
+
+@patch("agent.loop_graph.reading_graph.build_graph")
+def test_read_screen_step_falls_back_to_the_description(mock_reading):
+    """If the Brain left the target empty, the step's description is
+    still a usable question."""
+    mock_reading.return_value.invoke.return_value = {"answer": "text"}
+
+    read_screen_step(_loop_state(StepType.READ_SCREEN, target=""))
+
+    reading_input = mock_reading.return_value.invoke.call_args.args[0]
+    assert reading_input.question == "A step"
+
+
+@patch("agent.loop_graph.reading_graph.build_graph")
+def test_read_screen_step_records_an_error_when_reading_fails(mock_reading):
+    """A failed read is an expected failure the router can retry, and
+    nothing must be added to the observations."""
+    mock_reading.return_value.invoke.side_effect = VisionError("timeout")
+
+    new_state = read_screen_step(_loop_state(StepType.READ_SCREEN, target="q"))
+
+    assert new_state.error == "read_screen failed: timeout"
+    assert new_state.observations == []
+    assert new_state.history == []
+
+
+@patch("agent.loop_graph.reading_graph.build_graph")
+def test_read_screen_step_rejects_other_step_types(mock_reading):
+    """Reaching this node with a click step means the routing is
+    broken, which is a bug, so it must raise."""
+    with pytest.raises(LoopError):
+        read_screen_step(_loop_state(StepType.CLICK))
+
+    mock_reading.assert_not_called()
+
+
+@patch("agent.loop_graph.reading_graph.build_graph")
+def test_read_screen_step_requires_a_screenshot(mock_reading):
+    """The Eyes cannot read nothing. A missing screenshot means the
+    observe node was skipped, so it must raise."""
+    with pytest.raises(LoopError):
+        read_screen_step(
+            _loop_state(StepType.READ_SCREEN, target="q", screenshot_path=None)
+        )
+
+    mock_reading.assert_not_called()
+
+
+@patch("agent.loop_graph.say")
+@patch("agent.loop_graph.compose_answer_text", return_value="It costs $79.97.")
+def test_speak_answer_composes_says_and_stores_the_answer(mock_compose, mock_say):
+    """The answer is written from the task and the observations, said
+    out loud, kept in the state and recorded in the history."""
+    state = _loop_state(StepType.SPEAK, target="").model_copy(
+        update={"observations": ["MSI card, $79.97"], "error": "an old error"}
+    )
+
+    new_state = speak_answer(state)
+
+    mock_compose.assert_called_once_with(
+        "Find the cheapest GTX 1060", ["MSI card, $79.97"]
+    )
+    mock_say.assert_called_once_with("It costs $79.97.")
+    assert new_state.answer == "It costs $79.97."
+    assert [r.summary for r in new_state.history] == ["Said: It costs $79.97."]
+    assert new_state.error is None
+
+
+@patch("agent.loop_graph.say")
+@patch("agent.loop_graph.compose_answer_text", side_effect=AnswerError("empty"))
+def test_speak_answer_records_an_error_when_composing_fails(_compose, mock_say):
+    """A failed composition is an expected failure the router can retry,
+    and nothing must be said."""
+    new_state = speak_answer(_loop_state(StepType.SPEAK, target=""))
+
+    assert new_state.error == "speak failed: empty"
+    assert new_state.answer is None
+    assert new_state.history == []
+    mock_say.assert_not_called()
+
+
+@patch("agent.loop_graph.say")
+@patch("agent.loop_graph.compose_answer_text")
+def test_speak_answer_rejects_other_step_types(mock_compose, mock_say):
+    """Reaching this node with a click step means the routing is
+    broken, which is a bug, so it must raise."""
+    with pytest.raises(LoopError):
+        speak_answer(_loop_state(StepType.CLICK))
+
+    mock_compose.assert_not_called()
+    mock_say.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "step_type, expected",
+    [
+        (StepType.NAVIGATE, "act"),
+        (StepType.CLICK, "act"),
+        (StepType.TYPE_TEXT, "act"),
+        (StepType.READ_SCREEN, "read"),
+        (StepType.SPEAK, "speak"),
+        (StepType.PRESS_KEY, "act"),
+    ],
+)
+def test_route_step_picks_the_node_for_the_step_type(step_type, expected):
+    """Steps that send input are acted on and verified, while reading
+    and speaking skip both because they change nothing on screen."""
+    assert route_step(_loop_state(step_type, target="")) == expected
+
+
+def test_route_step_requires_a_plan():
+    """Without a plan there is no step to route, which is a bug in the
+    loop, so it must raise."""
+    with pytest.raises(LoopError):
+        route_step(LoopState(task="Find the cheapest GTX 1060"))
+
+
+@patch("agent.loop_graph.screen_change_fraction", return_value=0.0)
+@patch("agent.loop_graph.wait_until_stable", return_value=("after.png", True))
+def test_verify_step_checks_press_key_steps(_stable, _fraction):
+    """A key press sends input, so a dead screen afterwards must be
+    reported like for any other input step."""
+    new_state = verify_step(_loop_state(StepType.PRESS_KEY, target="enter"))
+
+    assert new_state.error == "press_key had no visible effect on the screen."
