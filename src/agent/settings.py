@@ -12,6 +12,16 @@ EYES_MODEL = "dots-studio/dots-3-note-preview:free"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 EYES_REQUEST_TIMEOUT_SECONDS = 120.0
 EYES_MAX_COMPLETION_TOKENS = 6000
+EYES_SCREEN_DESCRIPTION_QUESTION = (
+    "Describe this screen in plain text, in at most eight short lines, "
+    "for an agent that must decide its next action. Say what is open "
+    "(for example only the desktop, a web page, a folder window), the "
+    "text shown in the address bar if there is one, and the main "
+    "visible elements such as search boxes, buttons, links and results, "
+    "with where each one is (top, middle, bottom, left, right). Mention "
+    "any pop-up, banner or dialog covering the page, and which field "
+    "seems to have focus. Do not guess what is not visible."
+)
 
 ACTIONS_MOVE_DURATION_SECONDS = 0.3
 ACTIONS_PAUSE_SECONDS = 0.5
