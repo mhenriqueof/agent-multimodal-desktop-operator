@@ -71,3 +71,38 @@ class AgentState(BaseModel):
 
     task: str
     plan: ActionPlan | None = None
+
+
+class DecisionType(str, Enum):
+    """
+    The kinds of decision the Brain can make on each loop iteration.
+
+    Mirrors the executable step types, minus speak, plus finish.
+    """
+
+    NAVIGATE = "navigate"
+    TYPE_TEXT = "type_text"
+    CLICK = "click"
+    PRESS_KEY = "press_key"
+    READ_SCREEN = "read_screen"
+    FINISH = "finish"
+
+
+class NextAction(BaseModel):
+    """
+    The single next action the Brain chooses after looking at the screen.
+
+    Attributes:
+        decision: What to do next, or finish when the task is complete.
+        description: Human-readable summary of the action, for logs.
+        target: The concrete parameter for the action (URL or search
+            terms, text to type, element to click, key to press, or the
+            question to read). Empty for finish.
+        reasoning: Why this action was chosen, based on what the Brain
+            was told about the screen. Used for debugging only.
+    """
+
+    decision: DecisionType
+    description: str
+    target: str = ""
+    reasoning: str
