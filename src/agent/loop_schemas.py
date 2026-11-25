@@ -11,7 +11,7 @@ from enum import Enum
 from pydantic import BaseModel, Field
 
 from agent.actions_schemas import ActionResult
-from agent.planning_schemas import ActionPlan
+from agent.planning_schemas import ActionPlan, NextAction
 
 
 class LoopStatus(str, Enum):
@@ -53,6 +53,10 @@ class LoopState(BaseModel):
         error: Description of the latest problem: a failed attempt on the
             current step, or the reason the whole run failed. None when
             the last attempt went well.
+        next_action: The action the Brain chose for the current
+            iteration. None until the decision node has run.
+        iteration: How many decisions the Brain has made so far in this
+            run, used to stop a run that makes no progress.
     """
 
     task: str
@@ -67,3 +71,5 @@ class LoopState(BaseModel):
     answer: str | None = None
     status: LoopStatus = LoopStatus.RUNNING
     error: str | None = None
+    next_action: NextAction | None = None
+    iteration: int = 0

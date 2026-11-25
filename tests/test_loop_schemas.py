@@ -60,3 +60,11 @@ def test_loop_status_values():
     assert LoopStatus.RUNNING.value == "running"
     assert LoopStatus.DONE.value == "done"
     assert LoopStatus.FAILED.value == "failed"
+
+
+def test_loop_state_starts_without_a_decision_at_iteration_zero():
+    """A fresh run has not decided anything yet, so the decision must
+    be empty and the iteration counter must start at zero."""
+    state = LoopState(task="Find the cheapest GTX 1060")
+    assert state.next_action is None
+    assert state.iteration == 0
