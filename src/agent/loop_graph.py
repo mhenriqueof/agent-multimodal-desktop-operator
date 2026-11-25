@@ -198,7 +198,10 @@ def describe_screen_step(state: LoopState) -> LoopState:
     except VisionError as error:
         return state.model_copy(update={"error": f"describe failed: {error}"})
 
-    return state.model_copy(update={"screen_description": description})
+    update: dict = {"screen_description": description}
+    if state.error is not None and state.error.startswith("describe failed"):
+        update["error"] = None
+    return state.model_copy(update=update)
 
 
 def decide_step(state: LoopState) -> LoopState:
@@ -468,11 +471,11 @@ def build_graph():
     """
     Assembles and compiles the perception-action loop graph.
 
-    The Brain plans once, then each iteration observes the screen and
-    routes the current step to the act and verify nodes (input steps),
-    the read node, or the speak node. Every branch ends in the progress
-    node, which advances or counts a failed attempt. The run ends when
-    it is DONE or FAILED.
+    Each iteration observes the screen, asks the Eyes to describe it,
+    and asks the Brain for the next action. The decision is routed to
+    the act and verify nodes (input), the read node, or the finish
+    node. Every branch ends in the progress node, which counts failed
+    attempts. The run ends when it is DONE or FAILED.
 
     Returns:
         A compiled LangGraph graph ready to be invoked with a LoopState
@@ -480,29 +483,32 @@ def build_graph():
         the recursion limit.
     """
     graph = StateGraph(LoopState)
-    graph.add_node("plan_task", plan_task)
     graph.add_node("observe_screen", observe_screen)
+    graph.add_node("describe_screen_step", describe_screen_step)
+    graph.add_node("decide_step", decide_step)
     graph.add_node("act_on_step", act_on_step)
     graph.add_node("verify_step", verify_step)
     graph.add_node("read_screen_step", read_screen_step)
-    graph.add_node("speak_answer", speak_answer)
-    graph.add_node("advance_or_retry", advance_or_retry)
+    graph.add_node("finish_step", finish_step)
+    graph.add_node("record_progress", record_progress)
 
-    progress_routes = {"observe": "observe_screen", "end": END}
-    step_routes = {
+    decision_routes = {
         "act": "act_on_step",
         "read": "read_screen_step",
-        "speak": "speak_answer",
+        "finish": "finish_step",
+        "progress": "record_progress",
     }
-    graph.set_entry_point("plan_task")
-    graph.add_conditional_edges("plan_task", route_after_progress, progress_routes)  # type: ignore
-    graph.add_conditional_edges("observe_screen", route_step, step_routes)  # type: ignore
+    progress_routes = {"observe": "observe_screen", "end": END}
+    graph.set_entry_point("observe_screen")
+    graph.add_edge("observe_screen", "describe_screen_step")
+    graph.add_edge("describe_screen_step", "decide_step")
+    graph.add_conditional_edges("decide_step", route_decision, decision_routes)  # type: ignore
     graph.add_edge("act_on_step", "verify_step")
-    graph.add_edge("verify_step", "advance_or_retry")
-    graph.add_edge("read_screen_step", "advance_or_retry")
-    graph.add_edge("speak_answer", "advance_or_retry")
+    graph.add_edge("verify_step", "record_progress")
+    graph.add_edge("read_screen_step", "record_progress")
+    graph.add_edge("finish_step", "record_progress")
     graph.add_conditional_edges(
-        "advance_or_retry", route_after_progress, progress_routes  # type: ignore
+        "record_progress", route_after_progress, progress_routes  # type: ignore
     )
     return graph.compile()
 

@@ -938,3 +938,14 @@ def test_decide_step_drops_the_old_decision_when_the_brain_fails(_decide):
     new_state = decide_step(_decided_state(next_action=_next_action()))
 
     assert new_state.next_action is None
+
+
+@patch("agent.loop_graph._describe_screen", return_value="A desktop.")
+def test_describe_screen_step_clears_an_old_description_error(_describe):
+    """Once the screen is described again, the old description failure
+    is over. Keeping it would make the decision node skip forever."""
+    state = _loop_state().model_copy(update={"error": "describe failed: timeout"})
+
+    new_state = describe_screen_step(state)
+
+    assert new_state.error is None
