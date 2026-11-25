@@ -224,13 +224,14 @@ def decide_step(state: LoopState) -> LoopState:
         LoopError: If there is no screen description to decide from.
     """
     if state.error is not None and state.error.startswith("describe failed"):
-        return state
+        return state.model_copy(update={"next_action": None})
     if state.screen_description is None:
         raise LoopError("Cannot decide without a screen description.")
 
     if state.iteration >= LOOP_MAX_ITERATIONS:
         return state.model_copy(
             update={
+                "next_action": None,
                 "status": LoopStatus.FAILED,
                 "error": f"The run used all {LOOP_MAX_ITERATIONS} iterations "
                 "without finishing.",
@@ -246,7 +247,9 @@ def decide_step(state: LoopState) -> LoopState:
             last_error=state.error,
         )
     except DecisionError as error:
-        return state.model_copy(update={"error": f"decide failed: {error}"})
+        return state.model_copy(
+            update={"next_action": None, "error": f"decide failed: {error}"}
+        )
 
     return state.model_copy(
         update={
@@ -661,3 +664,66 @@ def finish_step(state: LoopState) -> LoopState:
             "error": None,
         }
     )
+
+
+def record_progress(state: LoopState) -> LoopState:
+    """
+    Node: records how the iteration went and counts consecutive failures.
+
+    A run that is already DONE or FAILED is returned untouched, so this
+    node never undoes the finish node or the iteration limit. After a
+    failed attempt the loop goes back to observe, so the Brain sees the
+    error and chooses something different. Once the failures in a row
+    reach LOOP_MAX_STEP_RETRIES, the whole run is marked FAILED.
+
+    Args:
+        state: The current loop state, after the act, read, finish or
+            decision node.
+
+    Returns:
+        The updated state. A good iteration resets `retries`. A failed
+        one increases it, and may mark the run FAILED.
+    """
+    if state.status != LoopStatus.RUNNING:
+        return state
+
+    if state.error is None:
+        return state.model_copy(update={"retries": 0})
+
+    retries = state.retries + 1
+    if retries >= LOOP_MAX_STEP_RETRIES:
+        message = (
+            f"The run failed after {retries} failures in a row. "
+            f"Last error: {state.error}"
+        )
+        return state.model_copy(
+            update={
+                "retries": retries,
+                "status": LoopStatus.FAILED,
+                "error": message,
+            }
+        )
+    return state.model_copy(update={"retries": retries})
+
+
+def route_decision(state: LoopState) -> str:
+    """
+    Router: picks the node that handles the Brain's decision.
+
+    Args:
+        state: The current loop state, after the decision node.
+
+    Returns:
+        "progress" if there is no fresh decision (the screen could not
+        be described, the Brain failed, or the run ran out of
+        iterations), "finish" for a finish decision, "read" for
+        read_screen, and "act" for every other decision.
+    """
+    action = state.next_action
+    if action is None:
+        return "progress"
+    if action.decision == DecisionType.FINISH:
+        return "finish"
+    if action.decision == DecisionType.READ_SCREEN:
+        return "read"
+    return "act"

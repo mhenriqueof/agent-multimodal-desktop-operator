@@ -21,7 +21,9 @@ from agent.loop_graph import (
     observe_screen,
     plan_task,
     read_screen_step,
+    record_progress,
     route_after_progress,
+    route_decision,
     route_step,
     speak_answer,
     verify_step,
@@ -832,3 +834,107 @@ def test_finish_step_requires_a_decision(mock_compose):
         finish_step(_loop_state())
 
     mock_compose.assert_not_called()
+
+
+def _with_decision(decision: DecisionType) -> LoopState:
+    action = NextAction(
+        decision=decision,
+        description="A decision",
+        target="x",
+        reasoning="Because.",
+    )
+    return _loop_state().model_copy(update={"next_action": action})
+
+
+@pytest.mark.parametrize("status", [LoopStatus.DONE, LoopStatus.FAILED])
+def test_record_progress_leaves_an_ended_run_untouched(status):
+    """The finish node and the iteration limit end the run. The progress
+    node must never turn that back into a retry."""
+    state = _loop_state().model_copy(update={"status": status, "error": "x"})
+
+    assert record_progress(state) == state
+
+
+def test_record_progress_resets_retries_after_a_good_iteration():
+    """Only failures in a row count, so one good iteration gives the
+    Brain all of its attempts again."""
+    new_state = record_progress(_loop_state(retries=2))
+
+    assert new_state.retries == 0
+    assert new_state.status == LoopStatus.RUNNING
+
+
+def test_record_progress_counts_a_failure_and_keeps_running():
+    """A failed iteration keeps the run going while attempts remain, and
+    keeps the error so the Brain can see it."""
+    state = _loop_state().model_copy(update={"error": "click failed"})
+
+    new_state = record_progress(state)
+
+    assert new_state.retries == 1
+    assert new_state.status == LoopStatus.RUNNING
+    assert new_state.error == "click failed"
+
+
+def test_record_progress_fails_the_run_when_failures_run_out():
+    """A Brain that keeps failing must end the run, so it cannot loop
+    forever on a broken screen."""
+    state = _loop_state(retries=LOOP_MAX_STEP_RETRIES - 1).model_copy(
+        update={"error": "click failed"}
+    )
+
+    new_state = record_progress(state)
+
+    assert new_state.status == LoopStatus.FAILED
+    assert new_state.retries == LOOP_MAX_STEP_RETRIES
+    assert new_state.error == (
+        f"The run failed after {LOOP_MAX_STEP_RETRIES} failures in a row. "
+        "Last error: click failed"
+    )
+
+
+@pytest.mark.parametrize(
+    "decision, expected",
+    [
+        (DecisionType.FINISH, "finish"),
+        (DecisionType.READ_SCREEN, "read"),
+        (DecisionType.CLICK, "act"),
+        (DecisionType.NAVIGATE, "act"),
+        (DecisionType.TYPE_TEXT, "act"),
+        (DecisionType.PRESS_KEY, "act"),
+    ],
+)
+def test_route_decision_picks_the_node_for_the_decision(decision, expected):
+    """Input decisions are acted on and verified, reading has its own
+    node, and finishing goes to the node that says the answer."""
+    assert route_decision(_with_decision(decision)) == expected
+
+
+def test_route_decision_goes_to_progress_without_a_decision():
+    """No fresh decision means the iteration already failed, so the
+    progress node must count it instead of acting on nothing."""
+    assert route_decision(_loop_state()) == "progress"
+
+
+@patch("agent.loop_graph.decide_next_action")
+def test_decide_step_drops_the_old_decision_when_the_description_failed(mock_decide):
+    """A decision from the previous iteration is about an older screen,
+    so it must not be acted on again."""
+    state = _decided_state(error="describe failed: timeout", next_action=_next_action())
+
+    new_state = decide_step(state)
+
+    assert new_state.next_action is None
+    mock_decide.assert_not_called()
+
+
+@patch(
+    "agent.loop_graph.decide_next_action",
+    side_effect=DecisionError("empty"),
+)
+def test_decide_step_drops_the_old_decision_when_the_brain_fails(_decide):
+    """Same reason: a failed decision must leave no stale action behind
+    for the router to pick up."""
+    new_state = decide_step(_decided_state(next_action=_next_action()))
+
+    assert new_state.next_action is None
