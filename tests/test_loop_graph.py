@@ -13,6 +13,7 @@ from agent.loop_graph import (
     _describe_screen,
     act_on_step,
     advance_or_retry,
+    describe_screen_step,
     observe_screen,
     plan_task,
     read_screen_step,
@@ -572,3 +573,45 @@ def test_describe_screen_lets_vision_errors_propagate(mock_reading):
 
     with pytest.raises(VisionError, match="timeout"):
         _describe_screen("shot.png")
+
+
+@patch("agent.loop_graph._describe_screen", return_value="A desktop.")
+def test_describe_screen_step_stores_the_description(mock_describe):
+    """The description of the latest screenshot is kept in the state,
+    so the decision node can read it without asking the Eyes again."""
+    new_state = describe_screen_step(_loop_state())
+
+    mock_describe.assert_called_once_with("before.png")
+    assert new_state.screen_description == "A desktop."
+    assert new_state.error is None
+
+
+@patch("agent.loop_graph._describe_screen", return_value="A desktop.")
+def test_describe_screen_step_keeps_the_previous_error(_describe):
+    """The last failure must still be there when the Brain decides, so
+    it can try something different instead of repeating itself."""
+    state = _loop_state().model_copy(update={"error": "click failed: x"})
+
+    new_state = describe_screen_step(state)
+
+    assert new_state.error == "click failed: x"
+
+
+@patch("agent.loop_graph._describe_screen", side_effect=VisionError("timeout"))
+def test_describe_screen_step_records_an_error_when_the_eyes_fail(_describe):
+    """A failed description is an expected failure the router can
+    retry, and no stale description may be presented as current."""
+    new_state = describe_screen_step(_loop_state())
+
+    assert new_state.error == "describe failed: timeout"
+    assert new_state.screen_description is None
+
+
+@patch("agent.loop_graph._describe_screen")
+def test_describe_screen_step_requires_a_screenshot(mock_describe):
+    """The Eyes cannot describe nothing. A missing screenshot means the
+    observe node was skipped, which is a bug, so it must raise."""
+    with pytest.raises(LoopError):
+        describe_screen_step(_loop_state(screenshot_path=None))
+
+    mock_describe.assert_not_called()

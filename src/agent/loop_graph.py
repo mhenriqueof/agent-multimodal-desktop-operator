@@ -156,6 +156,36 @@ def observe_screen(state: LoopState) -> LoopState:
     return state.model_copy(update={"screenshot_path": path})
 
 
+def describe_screen_step(state: LoopState) -> LoopState:
+    """
+    Node: asks the Eyes to describe the latest screenshot.
+
+    The description is what the Brain reads to decide the next action.
+    A failed request does not raise: it is recorded in `error` so the
+    router can decide whether to retry.
+
+    Args:
+        state: The current loop state, holding the latest screenshot.
+
+    Returns:
+        The updated state. On success, `screen_description` holds the
+        description. On a failed attempt, `error` describes what went
+        wrong.
+
+    Raises:
+        LoopError: If there is no screenshot to describe.
+    """
+    if state.screenshot_path is None:
+        raise LoopError("Cannot describe the screen without a screenshot.")
+
+    try:
+        description = _describe_screen(state.screenshot_path)
+    except VisionError as error:
+        return state.model_copy(update={"error": f"describe failed: {error}"})
+
+    return state.model_copy(update={"screen_description": description})
+
+
 def act_on_step(state: LoopState) -> LoopState:
     """
     Node: performs the current plan step on the desktop.
