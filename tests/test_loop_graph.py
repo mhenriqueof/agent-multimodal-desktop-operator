@@ -25,8 +25,6 @@ from agent.loop_graph import (
 )
 from agent.loop_schemas import LoopState, LoopStatus
 from agent.planning_schemas import (
-    ActionPlan,
-    ActionStep,
     DecisionType,
     NextAction,
     StepType,
@@ -72,11 +70,6 @@ def _found(x: int = 842, y: int = 402) -> dict:
 
 def _sent(step_type: StepType, summary: str) -> dict:
     return {"result": ActionResult(step_type=step_type, summary=summary)}
-
-
-def _three_steps() -> ActionPlan:
-    step = ActionStep(step_type=StepType.CLICK, description="A step", target="x")
-    return ActionPlan(goal="Find the card", steps=[step, step, step])
 
 
 def test_act_on_step_requires_a_plan():

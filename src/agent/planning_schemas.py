@@ -7,7 +7,7 @@ graph's shared State that flows between nodes.
 
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class StepType(str, Enum):
@@ -43,34 +43,6 @@ class ActionStep(BaseModel):
     step_type: StepType
     description: str
     target: str = ""
-
-
-class ActionPlan(BaseModel):
-    """
-    A complete, ordered plan of steps to accomplish a user's task.
-
-    Attributes:
-        goal: A short restatement of the user's original task, for
-            traceability and logging.
-        steps: The ordered list of steps the agent will execute.
-    """
-
-    goal: str
-    steps: list[ActionStep] = Field(default_factory=list)
-
-
-class AgentState(BaseModel):
-    """
-    The shared state that flows through the LangGraph graph.
-
-    Attributes:
-        task: The raw text task received from the user.
-        plan: The structured action plan produced by the Brain node.
-            None until the planning node has run.
-    """
-
-    task: str
-    plan: ActionPlan | None = None
 
 
 class DecisionType(str, Enum):
