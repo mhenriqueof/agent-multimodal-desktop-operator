@@ -7,7 +7,7 @@ without touching business logic.
 """
 
 BRAIN_MODEL = "openai/gpt-oss-120b"
-EYES_MODEL = "dots-studio/dots-3-note-preview:free"
+EYES_MODEL = "nvidia/nemotron-3.5-super-vl:free"
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 EYES_REQUEST_TIMEOUT_SECONDS = 120.0
