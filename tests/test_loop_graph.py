@@ -8,11 +8,13 @@ import pytest
 from agent.actions_graph import ActionError
 from agent.actions_schemas import ActionResult
 from agent.answering import AnswerError
+from agent.deciding import DecisionError
 from agent.loop_graph import (
     LoopError,
     _describe_screen,
     act_on_step,
     advance_or_retry,
+    decide_step,
     describe_screen_step,
     observe_screen,
     plan_task,
@@ -23,9 +25,16 @@ from agent.loop_graph import (
     verify_step,
 )
 from agent.loop_schemas import LoopState, LoopStatus
-from agent.planning_schemas import ActionPlan, ActionStep, StepType
+from agent.planning_schemas import (
+    ActionPlan,
+    ActionStep,
+    DecisionType,
+    NextAction,
+    StepType,
+)
 from agent.settings import (
     EYES_SCREEN_DESCRIPTION_QUESTION,
+    LOOP_MAX_ITERATIONS,
     LOOP_MAX_STEP_RETRIES,
     LOOP_MIN_SCREEN_CHANGE,
 )
@@ -615,3 +624,98 @@ def test_describe_screen_step_requires_a_screenshot(mock_describe):
         describe_screen_step(_loop_state(screenshot_path=None))
 
     mock_describe.assert_not_called()
+
+
+def _decided_state(**update) -> LoopState:
+    return _loop_state().model_copy(
+        update={"screen_description": "A desktop.", **update}
+    )
+
+
+def _next_action() -> NextAction:
+    return NextAction(
+        decision=DecisionType.CLICK,
+        description="Click the box",
+        target="the search box",
+        reasoning="It is visible.",
+    )
+
+
+@patch("agent.loop_graph.decide_next_action", return_value=_next_action())
+def test_decide_step_stores_the_decision_and_counts_the_iteration(mock_decide):
+    """The Brain's choice is kept for the nodes that act on it, and the
+    counter that stops a run without progress goes up."""
+    state = _decided_state(
+        observations=["The score is 91."],
+        history=[ActionResult(step_type=StepType.NAVIGATE, summary="Navigated.")],
+    )
+
+    new_state = decide_step(state)
+
+    mock_decide.assert_called_once_with(
+        task="Find the cheapest GTX 1060",
+        screen_description="A desktop.",
+        history=["Navigated."],
+        observations=["The score is 91."],
+        last_error=None,
+    )
+    assert new_state.next_action == _next_action()
+    assert new_state.iteration == 1
+
+
+@patch("agent.loop_graph.decide_next_action", return_value=_next_action())
+def test_decide_step_shows_the_last_error_then_clears_it(mock_decide):
+    """The Brain must see what just failed to avoid repeating it, and
+    the error must not linger once it has been used."""
+    new_state = decide_step(_decided_state(error="click failed: not found"))
+
+    assert mock_decide.call_args.kwargs["last_error"] == "click failed: not found"
+    assert new_state.error is None
+
+
+@patch("agent.loop_graph.decide_next_action")
+def test_decide_step_skips_the_decision_when_the_description_failed(mock_decide):
+    """Deciding from an outdated screen would be a guess, so the failed
+    description is left for the progress node to count."""
+    state = _decided_state(error="describe failed: timeout")
+
+    new_state = decide_step(state)
+
+    assert new_state == state
+    mock_decide.assert_not_called()
+
+
+@patch("agent.loop_graph.decide_next_action")
+def test_decide_step_fails_the_run_when_iterations_run_out(mock_decide):
+    """A Brain that never finishes must not loop forever, and it must
+    not be asked again once the limit is reached."""
+    new_state = decide_step(_decided_state(iteration=LOOP_MAX_ITERATIONS))
+
+    assert new_state.status == LoopStatus.FAILED
+    assert new_state.error is not None
+    assert str(LOOP_MAX_ITERATIONS) in new_state.error
+    mock_decide.assert_not_called()
+
+
+@patch(
+    "agent.loop_graph.decide_next_action",
+    side_effect=DecisionError("empty"),
+)
+def test_decide_step_records_an_error_when_the_decision_fails(_decide):
+    """An unusable reply is an expected failure the router can retry,
+    and the iteration must not be counted."""
+    new_state = decide_step(_decided_state())
+
+    assert new_state.error == "decide failed: empty"
+    assert new_state.next_action is None
+    assert new_state.iteration == 0
+
+
+@patch("agent.loop_graph.decide_next_action")
+def test_decide_step_requires_a_screen_description(mock_decide):
+    """The Brain cannot decide about a screen it was not told about.
+    A missing description means a node was skipped, so it must raise."""
+    with pytest.raises(LoopError):
+        decide_step(_loop_state())
+
+    mock_decide.assert_not_called()

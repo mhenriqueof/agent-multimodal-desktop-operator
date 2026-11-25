@@ -12,6 +12,7 @@ from agent import actions_graph, planning_graph, reading_graph, vision_graph
 from agent.actions_graph import ActionError
 from agent.actions_schemas import ActionResult, ActionState
 from agent.answering import AnswerError, compose_answer_text
+from agent.deciding import DecisionError, decide_next_action
 from agent.loop_schemas import LoopState, LoopStatus
 from agent.planning_schemas import ActionStep, AgentState, StepType
 from agent.reading_schemas import ReadingState
@@ -22,6 +23,7 @@ from agent.screen import (
 )
 from agent.settings import (
     EYES_SCREEN_DESCRIPTION_QUESTION,
+    LOOP_MAX_ITERATIONS,
     LOOP_MAX_STEP_RETRIES,
     LOOP_MIN_SCREEN_CHANGE,
     LOOP_RECURSION_LIMIT,
@@ -184,6 +186,62 @@ def describe_screen_step(state: LoopState) -> LoopState:
         return state.model_copy(update={"error": f"describe failed: {error}"})
 
     return state.model_copy(update={"screen_description": description})
+
+
+def decide_step(state: LoopState) -> LoopState:
+    """
+    Node: asks the Brain for the next action.
+
+    The Brain gets the task, the screen description, what was done and
+    read so far, and the last error, so it can try something different
+    after a failure. The error is cleared once the Brain has seen it.
+    If the screen could not be described, no decision is made, because
+    it would rest on an outdated screen. If the run already used all of
+    its iterations, it is marked FAILED without asking the Brain.
+
+    Args:
+        state: The current loop state, holding the screen description.
+
+    Returns:
+        The updated state. On success, `next_action` holds the decision,
+        `iteration` is increased and `error` is cleared. On a failed
+        attempt, `error` describes what went wrong.
+
+    Raises:
+        LoopError: If there is no screen description to decide from.
+    """
+    if state.error is not None and state.error.startswith("describe failed"):
+        return state
+    if state.screen_description is None:
+        raise LoopError("Cannot decide without a screen description.")
+
+    if state.iteration >= LOOP_MAX_ITERATIONS:
+        return state.model_copy(
+            update={
+                "status": LoopStatus.FAILED,
+                "error": f"The run used all {LOOP_MAX_ITERATIONS} iterations "
+                "without finishing.",
+            }
+        )
+
+    try:
+        action = decide_next_action(
+            task=state.task,
+            screen_description=state.screen_description,
+            history=[record.summary for record in state.history],
+            observations=state.observations,
+            last_error=state.error,
+        )
+    except DecisionError as error:
+        return state.model_copy(update={"error": f"decide failed: {error}"})
+
+    return state.model_copy(
+        update={
+            "next_action": action,
+            "iteration": state.iteration + 1,
+            "error": None,
+        }
+    )
 
 
 def act_on_step(state: LoopState) -> LoopState:
