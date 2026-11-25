@@ -14,7 +14,7 @@ from agent.actions_schemas import ActionResult, ActionState
 from agent.answering import AnswerError, compose_answer_text
 from agent.deciding import DecisionError, decide_next_action
 from agent.loop_schemas import LoopState, LoopStatus
-from agent.planning_schemas import ActionStep, AgentState, StepType
+from agent.planning_schemas import ActionStep, AgentState, DecisionType, StepType
 from agent.reading_schemas import ReadingState
 from agent.screen import (
     capture_screenshot,
@@ -47,19 +47,32 @@ class ElementNotFoundError(Exception):
 
 def _current_step(state: LoopState) -> ActionStep:
     """
-    Returns the plan step the loop is currently on.
+    Returns the step the loop is currently on.
+
+    Uses the action the Brain decided in this iteration. Until the plan
+    is removed, it falls back to the plan step at step_index.
 
     Args:
         state: The current loop state.
 
     Returns:
-        The step at the state's step_index.
+        The step to perform.
 
     Raises:
-        LoopError: If there is no plan, or the index is outside it.
+        LoopError: If there is no decision and no plan step, or the
+            decision is to finish, which has no step to perform.
     """
+    action = state.next_action
+    if action is not None:
+        if action.decision == DecisionType.FINISH:
+            raise LoopError("A finish decision has no step to perform.")
+        return ActionStep(
+            step_type=StepType(action.decision.value),
+            description=action.description,
+            target=action.target,
+        )
     if state.plan is None:
-        raise LoopError("The loop has no plan to execute.")
+        raise LoopError("The loop has no decided action to perform.")
     if not 0 <= state.step_index < len(state.plan.steps):
         raise LoopError(f"Step index {state.step_index} is outside the plan.")
     return state.plan.steps[state.step_index]

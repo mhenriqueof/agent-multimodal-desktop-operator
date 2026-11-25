@@ -11,6 +11,7 @@ from agent.answering import AnswerError
 from agent.deciding import DecisionError
 from agent.loop_graph import (
     LoopError,
+    _current_step,
     _describe_screen,
     act_on_step,
     advance_or_retry,
@@ -719,3 +720,42 @@ def test_decide_step_requires_a_screen_description(mock_decide):
         decide_step(_loop_state())
 
     mock_decide.assert_not_called()
+
+
+def test_current_step_prefers_the_decided_action_over_the_plan():
+    """The Brain's decision for this iteration is what must be
+    performed, even if an old plan is still in the state."""
+    action = NextAction(
+        decision=DecisionType.READ_SCREEN,
+        description="Read the score",
+        target="the score",
+        reasoning="It is visible.",
+    )
+    state = _loop_state().model_copy(update={"next_action": action})
+
+    step = _current_step(state)
+
+    assert step.step_type == StepType.READ_SCREEN
+    assert step.target == "the score"
+    assert step.description == "Read the score"
+
+
+def test_current_step_rejects_a_finish_decision():
+    """Finishing has nothing to send or read, so reaching an input node
+    with it means the routing is broken, which is a bug."""
+    action = NextAction(
+        decision=DecisionType.FINISH,
+        description="Done",
+        reasoning="The answer was read.",
+    )
+    state = _loop_state().model_copy(update={"next_action": action})
+
+    with pytest.raises(LoopError):
+        _current_step(state)
+
+
+def test_current_step_requires_a_decision_or_a_plan():
+    """With neither a decision nor a plan there is nothing to perform,
+    which is a bug in the loop, so it must raise."""
+    with pytest.raises(LoopError):
+        _current_step(LoopState(task="Find the cheapest GTX 1060"))
