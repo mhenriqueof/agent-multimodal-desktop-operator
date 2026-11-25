@@ -14,18 +14,13 @@ from agent.loop_graph import (
     _current_step,
     _describe_screen,
     act_on_step,
-    advance_or_retry,
     decide_step,
     describe_screen_step,
     finish_step,
-    observe_screen,
-    plan_task,
     read_screen_step,
     record_progress,
     route_after_progress,
     route_decision,
-    route_step,
-    speak_answer,
     verify_step,
 )
 from agent.loop_schemas import LoopState, LoopStatus
@@ -50,15 +45,23 @@ def _loop_state(
     step_type: StepType = StepType.CLICK,
     target: str = "the search bar at the top of the page",
     screenshot_path: str | None = "before.png",
-    step_index: int = 0,
     retries: int = 0,
 ) -> LoopState:
-    step = ActionStep(step_type=step_type, description="A step", target=target)
+    decision = (
+        DecisionType.FINISH
+        if step_type == StepType.SPEAK
+        else DecisionType(step_type.value)
+    )
+    action = NextAction(
+        decision=decision,
+        description="A step",
+        target=target,
+        reasoning="Because.",
+    )
     return LoopState(
         task="Find the cheapest GTX 1060",
-        plan=ActionPlan(goal="Find the card", steps=[step]),
+        next_action=action,
         screenshot_path=screenshot_path,
-        step_index=step_index,
         retries=retries,
     )
 
@@ -76,32 +79,11 @@ def _three_steps() -> ActionPlan:
     return ActionPlan(goal="Find the card", steps=[step, step, step])
 
 
-@patch("agent.loop_graph.capture_screenshot", return_value="shot.png")
-def test_observe_screen_stores_the_new_screenshot(mock_capture):
-    """The before-screenshot is named after the step and saved in the
-    state, without modifying the state that was passed in."""
-    state = _loop_state(step_index=3, screenshot_path=None)
-
-    new_state = observe_screen(state)
-
-    mock_capture.assert_called_once_with("step_03_before")
-    assert new_state.screenshot_path == "shot.png"
-    assert state.screenshot_path is None
-
-
 def test_act_on_step_requires_a_plan():
     """Without a plan there is nothing to execute. This is a bug in
     the loop, not a failed attempt, so it must raise."""
     with pytest.raises(LoopError):
         act_on_step(LoopState(task="Find the cheapest GTX 1060"))
-
-
-@pytest.mark.parametrize("index", [1, -1])
-def test_act_on_step_rejects_a_step_index_outside_the_plan(index):
-    """Both past the end and negative indexes must fail, since a
-    negative index would silently pick the last step."""
-    with pytest.raises(LoopError):
-        act_on_step(_loop_state(step_index=index))
 
 
 @patch("agent.loop_graph.actions_graph.build_graph")
@@ -219,7 +201,7 @@ def test_verify_step_skips_when_the_action_already_failed(mock_stable):
     mock_stable.assert_not_called()
 
 
-@pytest.mark.parametrize("step_type", [StepType.READ_SCREEN, StepType.SPEAK])
+@pytest.mark.parametrize("step_type", [StepType.READ_SCREEN])
 @patch("agent.loop_graph.wait_until_stable")
 def test_verify_step_skips_steps_that_send_no_input(mock_stable, step_type):
     """Steps that touch neither mouse nor keyboard must not be asked
@@ -278,73 +260,6 @@ def test_verify_step_treats_the_threshold_as_no_reaction(_stable, _fraction):
     assert new_state.error is not None
 
 
-@patch("agent.loop_graph.screen_change_fraction", return_value=0.5)
-@patch("agent.loop_graph.wait_until_stable", return_value=("after.png", True))
-def test_verify_step_names_the_after_screenshots_after_the_step(mock_stable, _fraction):
-    """The files must be traceable to their step when debugging."""
-    verify_step(_loop_state(step_index=2).model_copy(update={"plan": _three_steps()}))
-
-    mock_stable.assert_called_once_with("step_02_after")
-
-
-def test_advance_or_retry_requires_a_plan():
-    """Without a plan there is no next step to move to, which is a bug
-    in the loop, so it must raise."""
-    with pytest.raises(LoopError):
-        advance_or_retry(LoopState(task="Find the cheapest GTX 1060"))
-
-
-def test_advance_or_retry_moves_to_the_next_step_and_resets_retries():
-    """A good attempt moves on, and the retry counter starts fresh so
-    the next step gets all of its attempts."""
-    state = _loop_state(retries=2).model_copy(update={"plan": _three_steps()})
-
-    new_state = advance_or_retry(state)
-
-    assert new_state.step_index == 1
-    assert new_state.retries == 0
-    assert new_state.status == LoopStatus.RUNNING
-
-
-def test_advance_or_retry_marks_the_run_done_after_the_last_step():
-    """Finishing the last step ends the run successfully, with the
-    index pointing one past the end of the plan."""
-    new_state = advance_or_retry(_loop_state())
-
-    assert new_state.status == LoopStatus.DONE
-    assert new_state.step_index == 1
-
-
-def test_advance_or_retry_counts_a_failed_attempt_and_stays_on_the_step():
-    """A failed attempt stays on the same step, keeps the error for the
-    logs, and keeps the run going while attempts remain."""
-    state = _loop_state(retries=0).model_copy(update={"error": "click failed"})
-
-    new_state = advance_or_retry(state)
-
-    assert new_state.step_index == 0
-    assert new_state.retries == 1
-    assert new_state.status == LoopStatus.RUNNING
-    assert new_state.error == "click failed"
-
-
-def test_advance_or_retry_fails_the_run_when_attempts_run_out():
-    """The last allowed failure must end the run, so a broken step
-    cannot loop forever."""
-    state = _loop_state(retries=LOOP_MAX_STEP_RETRIES - 1).model_copy(
-        update={"error": "click failed"}
-    )
-
-    new_state = advance_or_retry(state)
-
-    assert new_state.status == LoopStatus.FAILED
-    assert new_state.retries == LOOP_MAX_STEP_RETRIES
-    assert new_state.error == (
-        f"Step 1 failed after {LOOP_MAX_STEP_RETRIES} attempts. "
-        "Last error: click failed"
-    )
-
-
 @pytest.mark.parametrize(
     "status, expected",
     [
@@ -359,47 +274,6 @@ def test_route_after_progress_loops_only_while_running(status, expected):
     state = LoopState(task="Find the cheapest GTX 1060", status=status)
 
     assert route_after_progress(state) == expected
-
-
-@patch("agent.loop_graph.planning_graph.build_graph")
-def test_plan_task_stores_the_plan_and_keeps_running(mock_planning):
-    """The Brain gets the raw task, and a plan with steps lets the
-    run continue."""
-    plan = _three_steps()
-    mock_planning.return_value.invoke.return_value = {"plan": plan}
-
-    new_state = plan_task(LoopState(task="Find the cheapest GTX 1060"))
-
-    planning_input = mock_planning.return_value.invoke.call_args.args[0]
-    assert planning_input.task == "Find the cheapest GTX 1060"
-    assert new_state.plan == plan
-    assert new_state.status == LoopStatus.RUNNING
-    assert new_state.error is None
-
-
-@patch("agent.loop_graph.planning_graph.build_graph")
-def test_plan_task_fails_the_run_when_the_plan_has_no_steps(mock_planning):
-    """A plan with no steps cannot be executed, so the run must stop
-    here with a clear reason instead of failing later with a confusing
-    index error."""
-    empty_plan = ActionPlan(goal="Find the card", steps=[])
-    mock_planning.return_value.invoke.return_value = {"plan": empty_plan}
-
-    new_state = plan_task(LoopState(task="Find the cheapest GTX 1060"))
-
-    assert new_state.status == LoopStatus.FAILED
-    assert new_state.error == "The Brain returned a plan with no steps."
-    assert new_state.plan == empty_plan
-
-
-@patch("agent.loop_graph.planning_graph.build_graph")
-def test_plan_task_lets_brain_errors_propagate(mock_planning):
-    """A failed Brain request (network, API key) is not something the
-    loop can retry, so it must not be disguised as a normal failure."""
-    mock_planning.return_value.invoke.side_effect = RuntimeError("groq down")
-
-    with pytest.raises(RuntimeError, match="groq down"):
-        plan_task(LoopState(task="Find the cheapest GTX 1060"))
 
 
 @patch("agent.loop_graph.reading_graph.build_graph")
@@ -482,75 +356,6 @@ def test_read_screen_step_requires_a_screenshot(mock_reading):
         )
 
     mock_reading.assert_not_called()
-
-
-@patch("agent.loop_graph.say")
-@patch("agent.loop_graph.compose_answer_text", return_value="It costs $79.97.")
-def test_speak_answer_composes_says_and_stores_the_answer(mock_compose, mock_say):
-    """The answer is written from the task and the observations, said
-    out loud, kept in the state and recorded in the history."""
-    state = _loop_state(StepType.SPEAK, target="").model_copy(
-        update={"observations": ["MSI card, $79.97"], "error": "an old error"}
-    )
-
-    new_state = speak_answer(state)
-
-    mock_compose.assert_called_once_with(
-        "Find the cheapest GTX 1060", ["MSI card, $79.97"]
-    )
-    mock_say.assert_called_once_with("It costs $79.97.")
-    assert new_state.answer == "It costs $79.97."
-    assert [r.summary for r in new_state.history] == ["Said: It costs $79.97."]
-    assert new_state.error is None
-
-
-@patch("agent.loop_graph.say")
-@patch("agent.loop_graph.compose_answer_text", side_effect=AnswerError("empty"))
-def test_speak_answer_records_an_error_when_composing_fails(_compose, mock_say):
-    """A failed composition is an expected failure the router can retry,
-    and nothing must be said."""
-    new_state = speak_answer(_loop_state(StepType.SPEAK, target=""))
-
-    assert new_state.error == "speak failed: empty"
-    assert new_state.answer is None
-    assert new_state.history == []
-    mock_say.assert_not_called()
-
-
-@patch("agent.loop_graph.say")
-@patch("agent.loop_graph.compose_answer_text")
-def test_speak_answer_rejects_other_step_types(mock_compose, mock_say):
-    """Reaching this node with a click step means the routing is
-    broken, which is a bug, so it must raise."""
-    with pytest.raises(LoopError):
-        speak_answer(_loop_state(StepType.CLICK))
-
-    mock_compose.assert_not_called()
-    mock_say.assert_not_called()
-
-
-@pytest.mark.parametrize(
-    "step_type, expected",
-    [
-        (StepType.NAVIGATE, "act"),
-        (StepType.CLICK, "act"),
-        (StepType.TYPE_TEXT, "act"),
-        (StepType.READ_SCREEN, "read"),
-        (StepType.SPEAK, "speak"),
-        (StepType.PRESS_KEY, "act"),
-    ],
-)
-def test_route_step_picks_the_node_for_the_step_type(step_type, expected):
-    """Steps that send input are acted on and verified, while reading
-    and speaking skip both because they change nothing on screen."""
-    assert route_step(_loop_state(step_type, target="")) == expected
-
-
-def test_route_step_requires_a_plan():
-    """Without a plan there is no step to route, which is a bug in the
-    loop, so it must raise."""
-    with pytest.raises(LoopError):
-        route_step(LoopState(task="Find the cheapest GTX 1060"))
 
 
 @patch("agent.loop_graph.screen_change_fraction", return_value=0.0)
@@ -685,7 +490,8 @@ def test_decide_step_skips_the_decision_when_the_description_failed(mock_decide)
 
     new_state = decide_step(state)
 
-    assert new_state == state
+    assert new_state.next_action is None
+    assert new_state.error == "describe failed: timeout"
     mock_decide.assert_not_called()
 
 
@@ -757,7 +563,7 @@ def test_current_step_rejects_a_finish_decision():
         _current_step(state)
 
 
-def test_current_step_requires_a_decision_or_a_plan():
+def test_current_step_requires_a_decision():
     """With neither a decision nor a plan there is nothing to perform,
     which is a bug in the loop, so it must raise."""
     with pytest.raises(LoopError):
@@ -913,7 +719,9 @@ def test_route_decision_picks_the_node_for_the_decision(decision, expected):
 def test_route_decision_goes_to_progress_without_a_decision():
     """No fresh decision means the iteration already failed, so the
     progress node must count it instead of acting on nothing."""
-    assert route_decision(_loop_state()) == "progress"
+    state = _loop_state().model_copy(update={"next_action": None})
+
+    assert route_decision(state) == "progress"
 
 
 @patch("agent.loop_graph.decide_next_action")

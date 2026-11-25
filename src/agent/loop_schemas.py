@@ -11,7 +11,7 @@ from enum import Enum
 from pydantic import BaseModel, Field
 
 from agent.actions_schemas import ActionResult
-from agent.planning_schemas import ActionPlan, NextAction
+from agent.planning_schemas import NextAction
 
 
 class LoopStatus(str, Enum):
@@ -33,9 +33,6 @@ class LoopState(BaseModel):
 
     Attributes:
         task: The raw text task received from the user.
-        plan: The action plan produced by the Brain. None until the
-            planning node has run.
-        step_index: Position of the plan step currently being executed.
         screenshot_path: Path to the latest screenshot. None before the
             first capture.
         previous_screenshot_path: Path to the screenshot taken before the
@@ -60,8 +57,6 @@ class LoopState(BaseModel):
     """
 
     task: str
-    plan: ActionPlan | None = None
-    step_index: int = 0
     screenshot_path: str | None = None
     previous_screenshot_path: str | None = None
     retries: int = 0

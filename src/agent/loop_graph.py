@@ -8,13 +8,13 @@ verifying the result and routing to the next step.
 
 from langgraph.graph import END, StateGraph
 
-from agent import actions_graph, planning_graph, reading_graph, vision_graph
+from agent import actions_graph, reading_graph, vision_graph
 from agent.actions_graph import ActionError
 from agent.actions_schemas import ActionResult, ActionState
 from agent.answering import AnswerError, compose_answer_text
 from agent.deciding import DecisionError, decide_next_action
 from agent.loop_schemas import LoopState, LoopStatus
-from agent.planning_schemas import ActionStep, AgentState, DecisionType, StepType
+from agent.planning_schemas import ActionStep, DecisionType, StepType
 from agent.reading_schemas import ReadingState
 from agent.screen import (
     capture_screenshot,
@@ -47,35 +47,28 @@ class ElementNotFoundError(Exception):
 
 def _current_step(state: LoopState) -> ActionStep:
     """
-    Returns the step the loop is currently on.
-
-    Uses the action the Brain decided in this iteration. Until the plan
-    is removed, it falls back to the plan step at step_index.
+    Returns the step for the action the Brain chose in this iteration.
 
     Args:
         state: The current loop state.
 
     Returns:
-        The step to perform.
+        The decided action, as a step the Hands and Eyes can perform.
 
     Raises:
-        LoopError: If there is no decision and no plan step, or the
-            decision is to finish, which has no step to perform.
+        LoopError: If there is no decision, or the decision is to
+            finish, which has no step to perform.
     """
     action = state.next_action
-    if action is not None:
-        if action.decision == DecisionType.FINISH:
-            raise LoopError("A finish decision has no step to perform.")
-        return ActionStep(
-            step_type=StepType(action.decision.value),
-            description=action.description,
-            target=action.target,
-        )
-    if state.plan is None:
+    if action is None:
         raise LoopError("The loop has no decided action to perform.")
-    if not 0 <= state.step_index < len(state.plan.steps):
-        raise LoopError(f"Step index {state.step_index} is outside the plan.")
-    return state.plan.steps[state.step_index]
+    if action.decision == DecisionType.FINISH:
+        raise LoopError("A finish decision has no step to perform.")
+    return ActionStep(
+        step_type=StepType(action.decision.value),
+        description=action.description,
+        target=action.target,
+    )
 
 
 def _locate(state: LoopState, step: ActionStep) -> tuple[int, int]:
@@ -167,7 +160,7 @@ def observe_screen(state: LoopState) -> LoopState:
     Raises:
         ScreenCaptureError: If the screenshot cannot be taken.
     """
-    path = capture_screenshot(f"step_{state.step_index:02d}_before")
+    path = capture_screenshot(f"iter_{state.iteration:02d}_before")
     return state.model_copy(update={"screenshot_path": path})
 
 
@@ -336,7 +329,7 @@ def verify_step(state: LoopState) -> LoopState:
     if state.screenshot_path is None:
         raise LoopError("Cannot verify a step without a 'before' screenshot.")
 
-    after_path, _stable = wait_until_stable(f"step_{state.step_index:02d}_after")
+    after_path, _stable = wait_until_stable(f"iter_{state.iteration:02d}_after")
     change = screen_change_fraction(state.screenshot_path, after_path)
 
     update: dict = {
@@ -346,56 +339,6 @@ def verify_step(state: LoopState) -> LoopState:
     if change <= LOOP_MIN_SCREEN_CHANGE:
         update["error"] = f"{step.step_type.value} had no visible effect on the screen."
     return state.model_copy(update=update)
-
-
-def advance_or_retry(state: LoopState) -> LoopState:
-    """
-    Node: moves the loop forward after a step, or counts a failed attempt.
-
-    If the last attempt went well, the loop moves to the next step and
-    the retry counter is reset. After the last step, the run is DONE.
-    If it failed, the retry counter goes up, and once it reaches
-    LOOP_MAX_STEP_RETRIES the whole run is marked FAILED.
-
-    When the run is DONE, step_index points one past the last step.
-
-    Args:
-        state: The current loop state, after the verify node.
-
-    Returns:
-        The updated state.
-
-    Raises:
-        LoopError: If there is no plan.
-    """
-    if state.plan is None:
-        raise LoopError("The loop has no plan to execute.")
-
-    if state.error is not None:
-        retries = state.retries + 1
-        if retries >= LOOP_MAX_STEP_RETRIES:
-            message = (
-                f"Step {state.step_index + 1} failed after {retries} attempts. "
-                f"Last error: {state.error}"
-            )
-            return state.model_copy(
-                update={
-                    "retries": retries,
-                    "status": LoopStatus.FAILED,
-                    "error": message,
-                }
-            )
-        return state.model_copy(update={"retries": retries})
-
-    next_index = state.step_index + 1
-    finished = next_index >= len(state.plan.steps)
-    return state.model_copy(
-        update={
-            "step_index": next_index,
-            "retries": 0,
-            "status": LoopStatus.DONE if finished else LoopStatus.RUNNING,
-        }
-    )
 
 
 def route_after_progress(state: LoopState) -> str:
@@ -410,61 +353,6 @@ def route_after_progress(state: LoopState) -> str:
         RUNNING, or "end" once it is DONE or FAILED.
     """
     return "observe" if state.status == LoopStatus.RUNNING else "end"
-
-
-def route_step(state: LoopState) -> str:
-    """
-    Router: picks the node that handles the current plan step.
-
-    Steps that send input go to the act and verify nodes. Reading the
-    screen and speaking have their own nodes, since they send no input
-    and so cannot be verified by comparing screenshots.
-
-    Args:
-        state: The current loop state.
-
-    Returns:
-        "read" for read_screen steps, "speak" for speak steps, and
-        "act" for every other step.
-
-    Raises:
-        LoopError: If there is no plan, or the step index is outside it.
-    """
-    step_type = _current_step(state).step_type
-    if step_type == StepType.READ_SCREEN:
-        return "read"
-    if step_type == StepType.SPEAK:
-        return "speak"
-    return "act"
-
-
-def plan_task(state: LoopState) -> LoopState:
-    """
-    Node: asks the Brain for the action plan of the task.
-
-    A plan with no steps cannot be executed, so the run is marked
-    FAILED right away. Errors from the Brain request itself are not
-    caught: nothing in the loop could retry them meaningfully.
-
-    Args:
-        state: The current loop state, holding the raw task.
-
-    Returns:
-        The updated state, with `plan` populated, or marked FAILED if
-        the plan has no steps.
-    """
-    output = planning_graph.build_graph().invoke(AgentState(task=state.task))
-    plan = output["plan"]
-
-    if not plan.steps:
-        return state.model_copy(
-            update={
-                "plan": plan,
-                "status": LoopStatus.FAILED,
-                "error": "The Brain returned a plan with no steps.",
-            }
-        )
-    return state.model_copy(update={"plan": plan})
 
 
 def build_graph():
@@ -578,49 +466,6 @@ def read_screen_step(state: LoopState) -> LoopState:
     return state.model_copy(
         update={
             "observations": [*state.observations, output["answer"]],
-            "history": [*state.history, record],
-            "error": None,
-        }
-    )
-
-
-def speak_answer(state: LoopState) -> LoopState:
-    """
-    Node: composes the final answer from the observations and says it.
-
-    The Brain writes the answer from the task and everything the Eyes
-    read during the run. A failed composition does not raise: it is
-    recorded in `error` so the router can decide whether to retry.
-
-    Args:
-        state: The current loop state, holding the observations.
-
-    Returns:
-        The updated state. On success, `answer` holds the spoken text, a
-        record is appended to `history`, and `error` is cleared. On a
-        failed attempt, `error` describes what went wrong.
-
-    Raises:
-        LoopError: If the state is inconsistent (no plan, bad index, or
-            the step is not a speak step).
-    """
-    step = _current_step(state)
-    if step.step_type != StepType.SPEAK:
-        raise LoopError(f"Step type '{step.step_type.value}' cannot be spoken.")
-
-    try:
-        answer = compose_answer_text(state.task, state.observations)
-    except AnswerError as error:
-        return state.model_copy(update={"error": f"speak failed: {error}"})
-
-    say(answer)
-    record = ActionResult(
-        step_type=step.step_type,
-        summary=f"Said: {answer}",
-    )
-    return state.model_copy(
-        update={
-            "answer": answer,
             "history": [*state.history, record],
             "error": None,
         }

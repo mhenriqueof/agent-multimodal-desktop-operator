@@ -19,7 +19,6 @@ def test_loop_state_starts_running_at_first_step():
     """A fresh run should begin at step 0 with the RUNNING status, so
     callers only need to provide the task."""
     state = LoopState(task="Find the cheapest GTX 1060")
-    assert state.step_index == 0
     assert state.retries == 0
     assert state.status == LoopStatus.RUNNING
 
@@ -28,7 +27,6 @@ def test_loop_state_optional_fields_default_to_none():
     """Values produced later by the nodes must start empty, not as
     placeholder strings."""
     state = LoopState(task="Find the cheapest GTX 1060")
-    assert state.plan is None
     assert state.screenshot_path is None
     assert state.previous_screenshot_path is None
     assert state.answer is None
