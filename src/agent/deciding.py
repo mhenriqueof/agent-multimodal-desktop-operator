@@ -1,0 +1,176 @@
+"""
+Decision of the agent's next action.
+
+Asks the Brain to choose ONLY the next action, from the task, the text
+description of the screen and what has happened so far, using a
+Groq-hosted LLM with structured output.
+"""
+
+import os
+
+from dotenv import load_dotenv
+from langchain_core.runnables import Runnable
+from langchain_groq import ChatGroq
+from pydantic import SecretStr
+
+from agent.planning_schemas import NextAction
+from agent.settings import BRAIN_MODEL
+
+load_dotenv()
+
+_SYSTEM_PROMPT = (
+    "You are the decision module of a desktop automation agent. The "
+    "agent controls the computer by moving the real mouse and keyboard "
+    "(PyAutoGUI). It cannot see images itself: you receive a text "
+    "description of the current screen, written by a vision model. "
+    "Decide ONLY the next single action, never a plan. The screen is "
+    "looked at again after every action, so you can correct yourself.\n\n"
+    "Work the way a person would, using the visible buttons and fields "
+    "of the screen, with no tricks. Never put sorting or filters in a "
+    "URL: use the page's own search box and buttons.\n\n"
+    "Allowed decisions, and what 'target' must hold:\n"
+    "- navigate: uses the browser's address bar, which accepts a web "
+    "address or plain search terms. target = the address of a site's "
+    "main page, or a few plain search terms. The browser window must "
+    "already be open and focused.\n"
+    "- click: clicks an element that a vision step will find on the "
+    "screen. target = a short visual description of the element that "
+    "includes where it is on the screen, using the screen description "
+    "(e.g. 'the search box in the middle of the page').\n"
+    "- type_text: types text into the field that currently has focus. "
+    "target = the exact text to type. Click the field first.\n"
+    "- press_key: presses one key. target = one of: enter, tab, esc, "
+    "pagedown, pageup. Press enter to submit typed text.\n"
+    "- read_screen: reads information from the current screen. "
+    "target = a specific, self-contained question about what is "
+    "visible. The answer is kept for the final answer.\n"
+    "- finish: the task is complete. Leave target empty.\n\n"
+    "Rules:\n"
+    "- The screen description is a hint from a weaker model and can be "
+    "wrong, for example about the name of the browser. Ignore that "
+    "detail.\n"
+    "- If a pop-up, banner or dialog covers the page, deal with it "
+    "first.\n"
+    "- If nothing useful is open, open what the task needs first.\n"
+    "- Decide finish only when the information read so far contains "
+    "what the task asks for. Otherwise read more, scroll with "
+    "pagedown, or try another way. For tasks that only act (open "
+    "something), finish when the screen shows it is done.\n"
+    "- If the task needs comparing options, read several candidates "
+    "before finishing.\n"
+    "- Never repeat an action that just failed in the same way. Try "
+    "something different.\n"
+    "- In 'reasoning', explain in one sentence why this is the next "
+    "action, based on the screen description and what was done."
+)
+
+
+class DecisionError(Exception):
+    """Raised when the Brain returns no usable decision."""
+
+
+def _get_llm() -> Runnable:
+    """
+    Creates the Groq-backed LLM configured for structured output.
+
+    Returns:
+        A ChatGroq instance bound to the NextAction schema, so its
+        responses are parsed and validated as NextAction instances.
+
+    Raises:
+        ValueError: If the GROQ_API_KEY environment variable is not set.
+    """
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        raise ValueError("GROQ_API_KEY is not set. Add it to your .env file.")
+
+    llm = ChatGroq(model=BRAIN_MODEL, api_key=SecretStr(api_key), temperature=0)
+    return llm.with_structured_output(NextAction)
+
+
+def _numbered(lines: list[str], empty_text: str) -> str:
+    """
+    Formats lines as a numbered list.
+
+    Args:
+        lines: The lines to number, in order.
+        empty_text: What to show when there are no lines.
+
+    Returns:
+        The numbered lines, or empty_text if there are none.
+    """
+    if not lines:
+        return empty_text
+    return "\n".join(f"{number}. {line}" for number, line in enumerate(lines, 1))
+
+
+def _build_context(
+    task: str,
+    screen_description: str,
+    history: list[str],
+    observations: list[str],
+    last_error: str | None,
+) -> str:
+    """
+    Builds the message that tells the Brain what is going on.
+
+    Args:
+        task: The raw text task received from the user.
+        screen_description: The Eyes' description of the current screen.
+        history: Short lines describing the actions already sent.
+        observations: The texts the Eyes read from the screen so far.
+        last_error: What went wrong in the previous attempt, if anything.
+
+    Returns:
+        The text to send to the Brain as the human message.
+    """
+    sections = [
+        f"Task: {task}",
+        f"Current screen:\n{screen_description}",
+        "Actions done so far:\n" + _numbered(history, "(none yet)"),
+        "Read from the screen so far:\n" + _numbered(observations, "(nothing yet)"),
+    ]
+    if last_error:
+        sections.append(f"The previous attempt failed: {last_error}")
+    return "\n\n".join(sections)
+
+
+def decide_next_action(
+    task: str,
+    screen_description: str,
+    history: list[str],
+    observations: list[str],
+    last_error: str | None = None,
+) -> NextAction:
+    """
+    Asks the Brain for the single next action.
+
+    Args:
+        task: The raw text task received from the user.
+        screen_description: The Eyes' description of the current screen.
+        history: Short lines describing the actions already sent.
+        observations: The texts the Eyes read from the screen so far.
+        last_error: What went wrong in the previous attempt, so the
+            Brain can try something different. None if it went well.
+
+    Returns:
+        The validated next action.
+
+    Raises:
+        DecisionError: If the Brain returns no usable decision.
+        ValueError: If the GROQ_API_KEY environment variable is not set.
+    """
+    result = _get_llm().invoke(
+        [
+            ("system", _SYSTEM_PROMPT),
+            (
+                "human",
+                _build_context(
+                    task, screen_description, history, observations, last_error
+                ),
+            ),
+        ]
+    )
+    if not isinstance(result, NextAction):
+        raise DecisionError("The Brain returned no usable decision.")
+    return result

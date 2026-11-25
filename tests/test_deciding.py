@@ -1,0 +1,89 @@
+"""Tests for the Brain's next-action decision."""
+
+from unittest.mock import patch
+
+import pytest
+
+from agent.deciding import DecisionError, decide_next_action
+from agent.planning_schemas import DecisionType, NextAction
+
+
+def _action() -> NextAction:
+    return NextAction(
+        decision=DecisionType.CLICK,
+        description="Click the search box",
+        target="the search box in the middle of the page",
+        reasoning="The page is open and the box is visible.",
+    )
+
+
+def _human_message(mock_llm) -> str:
+    messages = mock_llm.return_value.invoke.call_args.args[0]
+    return messages[1][1]
+
+
+@patch("agent.deciding._get_llm")
+def test_decide_next_action_returns_the_brains_decision(mock_llm):
+    """The caller gets the validated action exactly as the Brain
+    chose it, with nothing added or changed on the way."""
+    mock_llm.return_value.invoke.return_value = _action()
+
+    action = decide_next_action("Find a movie", "A browser.", [], [])
+
+    assert action == _action()
+
+
+@patch("agent.deciding._get_llm")
+def test_decide_next_action_sends_everything_the_brain_needs(mock_llm):
+    """The Brain decides only from what it is told, so the task, the
+    screen, the history, the readings and the last error must all
+    reach it."""
+    mock_llm.return_value.invoke.return_value = _action()
+
+    decide_next_action(
+        "Find a movie",
+        "A browser with the Google page.",
+        ["Navigated to google."],
+        ["The score is 91."],
+        "click failed: not found",
+    )
+
+    message = _human_message(mock_llm)
+    assert "Find a movie" in message
+    assert "A browser with the Google page." in message
+    assert "1. Navigated to google." in message
+    assert "1. The score is 91." in message
+    assert "click failed: not found" in message
+
+
+@patch("agent.deciding._get_llm")
+def test_decide_next_action_marks_empty_history_and_no_error(mock_llm):
+    """At the start there is no history and no error. The Brain must
+    be told so, instead of seeing empty sections or a made-up error."""
+    mock_llm.return_value.invoke.return_value = _action()
+
+    decide_next_action("Find a movie", "A desktop.", [], [])
+
+    message = _human_message(mock_llm)
+    assert "(none yet)" in message
+    assert "(nothing yet)" in message
+    assert "failed" not in message
+
+
+@patch("agent.deciding._get_llm")
+def test_decide_next_action_rejects_an_unusable_reply(mock_llm):
+    """Structured output can come back empty. That must be a clear
+    error, not a None that breaks the loop later."""
+    mock_llm.return_value.invoke.return_value = None
+
+    with pytest.raises(DecisionError):
+        decide_next_action("Find a movie", "A desktop.", [], [])
+
+
+def test_decide_next_action_requires_the_api_key(monkeypatch):
+    """Without the key no request can work, so the error must name the
+    missing setting."""
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+
+    with pytest.raises(ValueError, match="GROQ_API_KEY"):
+        decide_next_action("Find a movie", "A desktop.", [], [])
