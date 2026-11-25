@@ -17,6 +17,7 @@ from agent.loop_graph import (
     advance_or_retry,
     decide_step,
     describe_screen_step,
+    finish_step,
     observe_screen,
     plan_task,
     read_screen_step,
@@ -759,3 +760,75 @@ def test_current_step_requires_a_decision_or_a_plan():
     which is a bug in the loop, so it must raise."""
     with pytest.raises(LoopError):
         _current_step(LoopState(task="Find the cheapest GTX 1060"))
+
+
+def _finish_state(**update) -> LoopState:
+    action = NextAction(
+        decision=DecisionType.FINISH,
+        description="Done",
+        reasoning="The answer was read.",
+    )
+    return _loop_state().model_copy(update={"next_action": action, **update})
+
+
+@patch("agent.loop_graph.say")
+@patch("agent.loop_graph.compose_answer_text", return_value="It costs $79.97.")
+def test_finish_step_says_the_answer_and_ends_the_run(mock_compose, mock_say):
+    """Finishing writes the answer from the task and the readings, says
+    it, keeps it, and marks the run DONE so the loop stops."""
+    state = _finish_state(observations=["MSI card, $79.97"], error="an old error")
+
+    new_state = finish_step(state)
+
+    mock_compose.assert_called_once_with(
+        "Find the cheapest GTX 1060", ["MSI card, $79.97"]
+    )
+    mock_say.assert_called_once_with("It costs $79.97.")
+    assert new_state.answer == "It costs $79.97."
+    assert new_state.status == LoopStatus.DONE
+    assert [r.summary for r in new_state.history] == ["Said: It costs $79.97."]
+    assert new_state.error is None
+
+
+@patch("agent.loop_graph.say")
+@patch("agent.loop_graph.compose_answer_text", side_effect=AnswerError("empty"))
+def test_finish_step_records_an_error_when_composing_fails(_compose, mock_say):
+    """A failed composition is an expected failure the router can retry.
+    Nothing is said and the run must not be marked DONE."""
+    new_state = finish_step(_finish_state())
+
+    assert new_state.error == "finish failed: empty"
+    assert new_state.answer is None
+    assert new_state.status == LoopStatus.RUNNING
+    assert new_state.history == []
+    mock_say.assert_not_called()
+
+
+@patch("agent.loop_graph.say")
+@patch("agent.loop_graph.compose_answer_text")
+def test_finish_step_rejects_other_decisions(mock_compose, mock_say):
+    """Reaching this node with a click decision means the routing is
+    broken, which is a bug, so it must raise."""
+    action = NextAction(
+        decision=DecisionType.CLICK,
+        description="Click",
+        target="the box",
+        reasoning="Because.",
+    )
+    state = _loop_state().model_copy(update={"next_action": action})
+
+    with pytest.raises(LoopError):
+        finish_step(state)
+
+    mock_compose.assert_not_called()
+    mock_say.assert_not_called()
+
+
+@patch("agent.loop_graph.compose_answer_text")
+def test_finish_step_requires_a_decision(mock_compose):
+    """Without a decision there is nothing to finish, which is a bug in
+    the loop, so it must raise."""
+    with pytest.raises(LoopError):
+        finish_step(_loop_state())
+
+    mock_compose.assert_not_called()

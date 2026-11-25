@@ -616,3 +616,48 @@ def speak_answer(state: LoopState) -> LoopState:
             "error": None,
         }
     )
+
+
+def finish_step(state: LoopState) -> LoopState:
+    """
+    Node: composes the final answer, says it and ends the run.
+
+    The Brain writes the answer from the task and everything the Eyes
+    read during the run. A failed composition does not raise: it is
+    recorded in `error` so the router can decide whether to retry.
+
+    Args:
+        state: The current loop state, holding the observations and a
+            finish decision.
+
+    Returns:
+        The updated state. On success, `answer` holds the spoken text, a
+        record is appended to `history`, `error` is cleared and the
+        status is DONE. On a failed attempt, `error` describes what went
+        wrong and the status is unchanged.
+
+    Raises:
+        LoopError: If the Brain's decision is not to finish.
+    """
+    action = state.next_action
+    if action is None or action.decision != DecisionType.FINISH:
+        raise LoopError("The finish node needs a finish decision.")
+
+    try:
+        answer = compose_answer_text(state.task, state.observations)
+    except AnswerError as error:
+        return state.model_copy(update={"error": f"finish failed: {error}"})
+
+    say(answer)
+    record = ActionResult(
+        step_type=StepType.SPEAK,
+        summary=f"Said: {answer}",
+    )
+    return state.model_copy(
+        update={
+            "answer": answer,
+            "history": [*state.history, record],
+            "status": LoopStatus.DONE,
+            "error": None,
+        }
+    )
