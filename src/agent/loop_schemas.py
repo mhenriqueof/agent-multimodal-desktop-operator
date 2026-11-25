@@ -45,6 +45,9 @@ class LoopState(BaseModel):
         history: Records of the actions sent so far, in order.
         observations: Text the Eyes read from the screen during the run
             (e.g. product names and prices), used to build the answer.
+        screen_description: The Eyes' text description of the latest
+            screenshot, used by the Brain to decide the next action.
+            None until the first description has been made.
         answer: The final text to be spoken. None until the run ends.
         status: Whether the run is still going, finished, or failed.
         error: Description of the latest problem: a failed attempt on the
@@ -60,6 +63,7 @@ class LoopState(BaseModel):
     retries: int = 0
     history: list[ActionResult] = Field(default_factory=list)
     observations: list[str] = Field(default_factory=list)
+    screen_description: str | None = None
     answer: str | None = None
     status: LoopStatus = LoopStatus.RUNNING
     error: str | None = None

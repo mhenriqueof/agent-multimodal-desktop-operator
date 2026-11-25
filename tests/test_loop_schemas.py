@@ -33,6 +33,7 @@ def test_loop_state_optional_fields_default_to_none():
     assert state.previous_screenshot_path is None
     assert state.answer is None
     assert state.error is None
+    assert state.screen_description is None
 
 
 def test_loop_state_lists_are_not_shared_between_instances():

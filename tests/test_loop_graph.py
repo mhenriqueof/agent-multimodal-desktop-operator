@@ -10,6 +10,7 @@ from agent.actions_schemas import ActionResult
 from agent.answering import AnswerError
 from agent.loop_graph import (
     LoopError,
+    _describe_screen,
     act_on_step,
     advance_or_retry,
     observe_screen,
@@ -22,7 +23,11 @@ from agent.loop_graph import (
 )
 from agent.loop_schemas import LoopState, LoopStatus
 from agent.planning_schemas import ActionPlan, ActionStep, StepType
-from agent.settings import LOOP_MAX_STEP_RETRIES, LOOP_MIN_SCREEN_CHANGE
+from agent.settings import (
+    EYES_SCREEN_DESCRIPTION_QUESTION,
+    LOOP_MAX_STEP_RETRIES,
+    LOOP_MIN_SCREEN_CHANGE,
+)
 from agent.vision_graph import VisionError
 from agent.vision_schemas import VisualTarget
 
@@ -542,3 +547,28 @@ def test_verify_step_checks_press_key_steps(_stable, _fraction):
     new_state = verify_step(_loop_state(StepType.PRESS_KEY, target="enter"))
 
     assert new_state.error == "press_key had no visible effect on the screen."
+
+
+@patch("agent.loop_graph.reading_graph.build_graph")
+def test_describe_screen_asks_the_eyes_the_description_question(mock_reading):
+    """The description must come from the Eyes looking at the given
+    screenshot with the shared question, so every iteration describes
+    the screen in the same way."""
+    mock_reading.return_value.invoke.return_value = {"answer": "A desktop."}
+
+    description = _describe_screen("shot.png")
+
+    reading_input = mock_reading.return_value.invoke.call_args.args[0]
+    assert reading_input.image_path == "shot.png"
+    assert reading_input.question == EYES_SCREEN_DESCRIPTION_QUESTION
+    assert description == "A desktop."
+
+
+@patch("agent.loop_graph.reading_graph.build_graph")
+def test_describe_screen_lets_vision_errors_propagate(mock_reading):
+    """The helper does not decide what a failure means. The node that
+    uses it records the error, so it must reach that node unchanged."""
+    mock_reading.return_value.invoke.side_effect = VisionError("timeout")
+
+    with pytest.raises(VisionError, match="timeout"):
+        _describe_screen("shot.png")

@@ -21,6 +21,7 @@ from agent.screen import (
     wait_until_stable,
 )
 from agent.settings import (
+    EYES_SCREEN_DESCRIPTION_QUESTION,
     LOOP_MAX_STEP_RETRIES,
     LOOP_MIN_SCREEN_CHANGE,
     LOOP_RECURSION_LIMIT,
@@ -91,6 +92,28 @@ def _locate(state: LoopState, step: ActionStep) -> tuple[int, int]:
     if not target.found or target.x is None or target.y is None:
         raise ElementNotFoundError(target.reasoning)
     return target.x, target.y
+
+
+def _describe_screen(screenshot_path: str) -> str:
+    """
+    Asks the Eyes for a short text description of a screenshot.
+
+    Args:
+        screenshot_path: Path to the screenshot to describe.
+
+    Returns:
+        The plain-text description of the screen.
+
+    Raises:
+        VisionError: If the vision request fails or its reply is empty.
+    """
+    output = reading_graph.build_graph().invoke(
+        ReadingState(
+            image_path=screenshot_path,
+            question=EYES_SCREEN_DESCRIPTION_QUESTION,
+        )
+    )
+    return output["answer"]
 
 
 def _build_action_state(state: LoopState, step: ActionStep) -> ActionState:
