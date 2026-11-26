@@ -18,7 +18,7 @@ from agent.vision_graph import (
 )
 from agent.vision_schemas import VisionState
 
-SCREENSHOT = "tests/fixtures/sample_screenshot_home.png"
+SCREENSHOT = "tests/fixtures/sample_screenshot_amazon_homepage.png"
 
 
 def test_get_client_raises_without_api_key(monkeypatch):
