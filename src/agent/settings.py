@@ -7,11 +7,21 @@ without touching business logic.
 """
 
 BRAIN_MODEL = "openai/gpt-oss-120b"
-EYES_MODEL = "dots-studio/dots-3-note-preview:free"
+EYES_MODEL = "nvidia/nemotron-3.5-super-vl:free"
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 EYES_REQUEST_TIMEOUT_SECONDS = 120.0
 EYES_MAX_COMPLETION_TOKENS = 6000
+EYES_SCREEN_DESCRIPTION_QUESTION = (
+    "Describe this screen in plain text, in at most eight short lines, "
+    "for an agent that must decide its next action. Say what is open "
+    "(for example only the desktop, a web page, a folder window), the "
+    "text shown in the address bar if there is one, and the main "
+    "visible elements such as search boxes, buttons, links and results, "
+    "with where each one is (top, middle, bottom, left, right). Mention "
+    "any pop-up, banner or dialog covering the page, and which field "
+    "seems to have focus. Do not guess what is not visible."
+)
 
 ACTIONS_MOVE_DURATION_SECONDS = 0.3
 ACTIONS_PAUSE_SECONDS = 0.5
@@ -20,12 +30,14 @@ ACTIONS_PASTE_SETTLE_SECONDS = 0.3
 ACTIONS_ADDRESS_BAR_DELAY_SECONDS = 0.5
 ACTIONS_ALLOWED_KEYS = frozenset({"enter", "tab", "esc", "pagedown", "pageup"})
 
-LOOP_MAX_STEP_RETRIES = 3
-LOOP_SCREENSHOT_DIR = "screenshots"
 SCREEN_COMPARE_SIZE = (480, 270)
 SCREEN_COMPARE_PIXEL_TOLERANCE = 25
 SCREEN_STABLE_MAX_CHANGE = 0.001
 SCREEN_STABLE_INTERVAL_SECONDS = 0.5
 SCREEN_STABLE_TIMEOUT_SECONDS = 10.0
+
+LOOP_MAX_STEP_RETRIES = 3
+LOOP_SCREENSHOT_DIR = "screenshots"
 LOOP_MIN_SCREEN_CHANGE = 0.001
 LOOP_RECURSION_LIMIT = 200
+LOOP_MAX_ITERATIONS = 25

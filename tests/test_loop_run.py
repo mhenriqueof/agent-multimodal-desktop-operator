@@ -6,29 +6,35 @@ from unittest.mock import patch
 import pytest
 
 from agent.actions_schemas import ActionResult
+from agent.deciding import DecisionError
 from agent.loop_graph import run_loop
 from agent.loop_schemas import LoopStatus
-from agent.planning_schemas import ActionPlan, ActionStep, StepType
-from agent.settings import LOOP_MAX_STEP_RETRIES, LOOP_RECURSION_LIMIT
+from agent.planning_schemas import DecisionType, NextAction, StepType
+from agent.settings import (
+    LOOP_MAX_ITERATIONS,
+    LOOP_MAX_STEP_RETRIES,
+    LOOP_RECURSION_LIMIT,
+)
 from agent.vision_graph import VisionError
 from agent.vision_schemas import VisualTarget
 
 _TARGETS = {
-    StepType.NAVIGATE: "https://www.amazon.com",
-    StepType.CLICK: "the search bar at the top of the page",
-    StepType.TYPE_TEXT: "GTX 1060",
-    StepType.READ_SCREEN: "the price of the first card",
-    StepType.SPEAK: "",
-    StepType.PRESS_KEY: "enter",
+    DecisionType.NAVIGATE: "gtx 1060 amazon",
+    DecisionType.CLICK: "the search box in the middle of the page",
+    DecisionType.TYPE_TEXT: "GTX 1060",
+    DecisionType.PRESS_KEY: "enter",
+    DecisionType.READ_SCREEN: "the price of the first card",
+    DecisionType.FINISH: "",
 }
 
 
-def _plan(*step_types: StepType) -> ActionPlan:
-    steps = [
-        ActionStep(step_type=t, description="A step", target=_TARGETS[t])
-        for t in step_types
-    ]
-    return ActionPlan(goal="Find the card", steps=steps)
+def _decision(decision: DecisionType) -> NextAction:
+    return NextAction(
+        decision=decision,
+        description="A decision",
+        target=_TARGETS[decision],
+        reasoning="Because.",
+    )
 
 
 def _sent(action_state) -> dict:
@@ -38,22 +44,37 @@ def _sent(action_state) -> dict:
 
 @pytest.fixture
 def world():
-    """Mocks everything outside the loop: the Brain, the Eyes, the Hands
-    and the screen. By default every action reacts on screen."""
+    """Mocks everything outside the loop: the Brain, the Eyes, the Hands,
+    the screen and the speech. By default every action reacts on screen."""
     with (
-        patch("agent.loop_graph.planning_graph.build_graph") as planning,
+        patch("agent.loop_graph.decide_next_action") as decide,
+        patch(
+            "agent.loop_graph._describe_screen", return_value="A desktop."
+        ) as describe,
         patch("agent.loop_graph.vision_graph.build_graph") as vision,
         patch("agent.loop_graph.actions_graph.build_graph") as actions,
-        patch("agent.loop_graph.capture_screenshot", return_value="before.png") as shot,
+        patch("agent.loop_graph.reading_graph.build_graph") as reading,
+        patch("agent.loop_graph.capture_screenshot", return_value="before.png"),
         patch("agent.loop_graph.wait_until_stable", return_value=("after.png", True)),
         patch("agent.loop_graph.screen_change_fraction", return_value=0.5) as change,
+        patch(
+            "agent.loop_graph.compose_answer_text", return_value="It costs $79.97."
+        ) as compose,
+        patch("agent.loop_graph.say") as say,
     ):
         vision.return_value.invoke.return_value = {
             "result": VisualTarget(found=True, x=842, y=402, reasoning="Seen it.")
         }
         actions.return_value.invoke.side_effect = _sent
+        reading.return_value.invoke.return_value = {"answer": "MSI card, $79.97"}
         yield SimpleNamespace(
-            planning=planning, vision=vision, actions=actions, shot=shot, change=change
+            decide=decide,
+            describe=describe,
+            actions=actions,
+            reading=reading,
+            change=change,
+            compose=compose,
+            say=say,
         )
 
 
@@ -62,42 +83,65 @@ def _sent_step_types(world) -> list[StepType]:
     return [c.args[0].step.step_type for c in calls]
 
 
-def test_run_loop_completes_a_plan_when_every_step_reacts(world):
-    """The happy path: each step is observed, performed and verified,
-    and the run ends DONE after the last one."""
-    world.planning.return_value.invoke.return_value = {
-        "plan": _plan(StepType.NAVIGATE, StepType.CLICK)
-    }
+def test_run_loop_acts_until_the_brain_finishes(world):
+    """The happy path: each decision is acted on and verified, and the
+    run ends DONE with the answer said once the Brain finishes."""
+    world.decide.side_effect = [
+        _decision(DecisionType.NAVIGATE),
+        _decision(DecisionType.CLICK),
+        _decision(DecisionType.FINISH),
+    ]
 
     state = run_loop("Find the cheapest GTX 1060")
 
     assert state.status == LoopStatus.DONE
     assert state.error is None
-    assert state.step_index == 2
+    assert state.iteration == 3
+    assert state.answer == "It costs $79.97."
     assert _sent_step_types(world) == [StepType.NAVIGATE, StepType.CLICK]
-    assert len(state.history) == 2
+    world.say.assert_called_once_with("It costs $79.97.")
 
 
-def test_run_loop_retries_a_step_whose_screen_did_not_react(world):
-    """When the first attempt changes nothing, the same step runs again.
-    This time the typing must replace the old text, not add to it."""
-    world.planning.return_value.invoke.return_value = {
-        "plan": _plan(StepType.TYPE_TEXT)
-    }
+def test_run_loop_reads_the_screen_and_answers_from_the_readings(world):
+    """Reading sends no input, so it is not verified, and what was read
+    is what the final answer is written from."""
+    world.decide.side_effect = [
+        _decision(DecisionType.READ_SCREEN),
+        _decision(DecisionType.FINISH),
+    ]
+
+    state = run_loop("Find the cheapest GTX 1060")
+
+    assert state.status == LoopStatus.DONE
+    assert state.observations == ["MSI card, $79.97"]
+    world.compose.assert_called_once_with(
+        "Find the cheapest GTX 1060", ["MSI card, $79.97"]
+    )
+    assert world.change.call_count == 0
+
+
+def test_run_loop_shows_the_brain_the_failure_and_replaces_text_on_retry(world):
+    """When the screen did not react, the Brain must see that and choose
+    again. If it types again, the text replaces the old one."""
+    world.decide.side_effect = [
+        _decision(DecisionType.TYPE_TEXT),
+        _decision(DecisionType.TYPE_TEXT),
+        _decision(DecisionType.FINISH),
+    ]
     world.change.side_effect = [0.0, 0.5]
 
     state = run_loop("Find the cheapest GTX 1060")
 
     attempts = [c.args[0] for c in world.actions.return_value.invoke.call_args_list]
     assert [a.replace_existing for a in attempts] == [False, True]
+    second_call = world.decide.call_args_list[1]
+    assert "no visible effect" in second_call.kwargs["last_error"]
     assert state.status == LoopStatus.DONE
-    assert state.error is None
 
 
-def test_run_loop_fails_when_a_step_never_reacts(world):
-    """A step that never changes the screen must end the run after the
-    allowed attempts, instead of looping forever."""
-    world.planning.return_value.invoke.return_value = {"plan": _plan(StepType.CLICK)}
+def test_run_loop_fails_when_the_screen_never_reacts(world):
+    """Failures in a row must end the run, instead of looping forever."""
+    world.decide.return_value = _decision(DecisionType.TYPE_TEXT)
     world.change.return_value = 0.0
 
     state = run_loop("Find the cheapest GTX 1060")
@@ -107,25 +151,72 @@ def test_run_loop_fails_when_a_step_never_reacts(world):
         LOOP_MAX_STEP_RETRIES
     )
     assert state.error is not None
-    assert f"failed after {LOOP_MAX_STEP_RETRIES} attempts" in state.error
+    assert f"{LOOP_MAX_STEP_RETRIES} failures in a row" in state.error
 
 
-def test_run_loop_stops_before_acting_when_the_plan_is_empty(world):
-    """An empty plan ends the run at once: the screen must not even be
-    captured, and no input may be sent."""
-    world.planning.return_value.invoke.return_value = {"plan": _plan()}
+def test_run_loop_fails_when_the_brain_never_finishes(world):
+    """A Brain that keeps working without finishing must be stopped by
+    the iteration limit, without one more request."""
+    world.decide.return_value = _decision(DecisionType.READ_SCREEN)
 
     state = run_loop("Find the cheapest GTX 1060")
 
     assert state.status == LoopStatus.FAILED
-    world.shot.assert_not_called()
-    world.actions.assert_not_called()
+    assert world.decide.call_count == LOOP_MAX_ITERATIONS
+    assert state.error is not None
+    assert str(LOOP_MAX_ITERATIONS) in state.error
+
+
+def test_run_loop_retries_a_failed_read(world):
+    """A failed read goes back to the Brain, which reads again, and the
+    answer that finally comes back is kept once."""
+    world.decide.side_effect = [
+        _decision(DecisionType.READ_SCREEN),
+        _decision(DecisionType.READ_SCREEN),
+        _decision(DecisionType.FINISH),
+    ]
+    world.reading.return_value.invoke.side_effect = [
+        VisionError("timeout"),
+        {"answer": "MSI card, $79.97"},
+    ]
+
+    state = run_loop("Find the cheapest GTX 1060")
+
+    assert state.status == LoopStatus.DONE
+    assert state.observations == ["MSI card, $79.97"]
+
+
+def test_run_loop_recovers_from_a_failed_description(world):
+    """If the screen cannot be described, the Brain is not asked. The
+    next iteration describes again and the run goes on."""
+    world.describe.side_effect = [VisionError("timeout"), "A desktop."]
+    world.decide.side_effect = [_decision(DecisionType.FINISH)]
+
+    state = run_loop("Find the cheapest GTX 1060")
+
+    assert world.decide.call_count == 1
+    assert state.status == LoopStatus.DONE
+
+
+def test_run_loop_recovers_from_a_failed_decision(world):
+    """An unusable Brain reply counts as a failure, and the loop asks
+    again on the next iteration."""
+    world.decide.side_effect = [
+        DecisionError("empty"),
+        _decision(DecisionType.FINISH),
+    ]
+
+    state = run_loop("Find the cheapest GTX 1060")
+
+    assert state.status == LoopStatus.DONE
+    assert state.iteration == 1
 
 
 @patch("agent.loop_graph.build_graph")
 def test_run_loop_sets_the_recursion_limit(mock_build):
-    """The loop runs several nodes per step, so the safety limit must
-    be set explicitly instead of relying on a version-dependent default."""
+    """The loop runs several nodes per iteration, so the safety limit
+    must be set explicitly instead of relying on a version-dependent
+    default."""
     mock_build.return_value.invoke.return_value = {"task": "Find the card"}
 
     state = run_loop("Find the card")
@@ -133,64 +224,3 @@ def test_run_loop_sets_the_recursion_limit(mock_build):
     config = mock_build.return_value.invoke.call_args.args[1]
     assert config == {"recursion_limit": LOOP_RECURSION_LIMIT}
     assert state.task == "Find the card"
-
-
-def test_run_loop_reads_the_screen_and_speaks_the_answer(world):
-    """The full demo shape: input steps are acted on and verified, then
-    the read and speak steps skip both, and the answer is said."""
-    world.planning.return_value.invoke.return_value = {
-        "plan": _plan(StepType.CLICK, StepType.READ_SCREEN, StepType.SPEAK)
-    }
-    with (
-        patch("agent.loop_graph.reading_graph.build_graph") as reading,
-        patch(
-            "agent.loop_graph.compose_answer_text",
-            return_value="It costs $79.97.",
-        ) as compose,
-        patch("agent.loop_graph.say") as say,
-    ):
-        reading.return_value.invoke.return_value = {"answer": "MSI card, $79.97"}
-
-        state = run_loop("Find the cheapest GTX 1060")
-
-    assert state.status == LoopStatus.DONE
-    assert state.observations == ["MSI card, $79.97"]
-    assert state.answer == "It costs $79.97."
-    compose.assert_called_once_with("Find the cheapest GTX 1060", ["MSI card, $79.97"])
-    say.assert_called_once_with("It costs $79.97.")
-    assert _sent_step_types(world) == [StepType.CLICK]
-    assert world.change.call_count == 1
-
-
-def test_run_loop_retries_a_failed_read(world):
-    """A failed read is retried like any other step, and the answer
-    that finally comes back is kept once."""
-    world.planning.return_value.invoke.return_value = {
-        "plan": _plan(StepType.READ_SCREEN)
-    }
-    with patch("agent.loop_graph.reading_graph.build_graph") as reading:
-        reading.return_value.invoke.side_effect = [
-            VisionError("timeout"),
-            {"answer": "MSI card, $79.97"},
-        ]
-
-        state = run_loop("Find the cheapest GTX 1060")
-
-    assert reading.return_value.invoke.call_count == 2
-    assert state.status == LoopStatus.DONE
-    assert state.observations == ["MSI card, $79.97"]
-    assert state.error is None
-
-
-def test_run_loop_sends_press_key_through_act_and_verify(world):
-    """A key press goes through the same path as the other input
-    steps: it is sent by the Hands and checked on screen afterwards."""
-    world.planning.return_value.invoke.return_value = {
-        "plan": _plan(StepType.TYPE_TEXT, StepType.PRESS_KEY)
-    }
-
-    state = run_loop("Find the cheapest GTX 1060")
-
-    assert state.status == LoopStatus.DONE
-    assert _sent_step_types(world) == [StepType.TYPE_TEXT, StepType.PRESS_KEY]
-    assert world.change.call_count == 2

@@ -140,20 +140,21 @@ def _type_text(state: ActionState) -> ActionResult:
 
 def _navigate(state: ActionState) -> ActionResult:
     """
-    Opens a URL in the focused browser window.
+    Opens a URL, or searches for plain text, in the focused browser window.
 
-    Focuses the address bar with Ctrl+L, pastes the URL, and presses
-    Enter. The browser window must already have focus, and this does
-    not wait for the page to load.
+    Focuses the address bar with Ctrl+L, pastes the target, and presses
+    Enter. The browser decides whether the text is an address or a search.
+    The browser window must already have focus, and this does not wait
+    for the page to load.
 
     Args:
-        state: The action state, whose step target is the URL.
+        state: The action state, whose step target is a URL or search terms.
 
     Returns:
-        A record of the URL that was sent.
+        A record of the target that was sent.
 
     Raises:
-        ActionError: If there is no URL to open.
+        ActionError: If there is nothing to open or search for.
     """
     url = state.step.target
     if not url:
