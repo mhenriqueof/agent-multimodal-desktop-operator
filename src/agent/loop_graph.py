@@ -396,7 +396,9 @@ def build_graph():
     graph.add_edge("read_screen_step", "record_progress")
     graph.add_edge("finish_step", "record_progress")
     graph.add_conditional_edges(
-        "record_progress", route_after_progress, progress_routes  # type: ignore
+        "record_progress",
+        route_after_progress,
+        progress_routes,  # type: ignore
     )
     return graph.compile()
 
