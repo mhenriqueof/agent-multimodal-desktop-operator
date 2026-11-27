@@ -106,3 +106,21 @@ def test_log_keeps_reasoning_on_one_line() -> None:
     text = _format_iteration_log(state)
 
     assert "why:    First line. Second line.\n  result: ok" in text
+
+
+def test_log_shows_what_was_read_from_the_screen() -> None:
+    """What the Eyes read is the evidence behind the answer, so it must be logged."""
+    action = NextAction(
+        decision=DecisionType.READ_SCREEN,
+        description="d",
+        target="q",
+        reasoning="r",
+    )
+    state = LoopState(
+        task="t", observations=["Old.", "Christopher Nolan"], next_action=action
+    )
+
+    text = _format_iteration_log(state)
+
+    assert "read:   Christopher Nolan" in text
+    assert "Old." not in text
