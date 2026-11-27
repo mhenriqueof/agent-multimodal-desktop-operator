@@ -6,6 +6,8 @@ screen, acting on the current plan step, and (in later additions)
 verifying the result and routing to the next step.
 """
 
+import logging
+
 from langgraph.graph import END, StateGraph
 
 from agent import actions_graph, reading_graph, vision_graph
@@ -23,6 +25,7 @@ from agent.screen import (
 )
 from agent.settings import (
     EYES_SCREEN_DESCRIPTION_QUESTION,
+    LOOP_LOG_DESCRIPTION_CHARS,
     LOOP_MAX_ITERATIONS,
     LOOP_MAX_STEP_RETRIES,
     LOOP_MIN_SCREEN_CHANGE,
@@ -35,6 +38,8 @@ from agent.vision_schemas import VisionState
 _VERIFIED_STEP_TYPES = frozenset(
     {StepType.CLICK, StepType.TYPE_TEXT, StepType.NAVIGATE, StepType.PRESS_KEY}
 )
+
+logger = logging.getLogger(__name__)
 
 
 class LoopError(Exception):
@@ -516,6 +521,47 @@ def finish_step(state: LoopState) -> LoopState:
             "status": LoopStatus.DONE,
             "error": None,
         }
+    )
+
+
+def _format_iteration_log(state: LoopState) -> str:
+    """
+    Builds the multi-line log text that summarizes one loop iteration.
+
+    Shows the Brain's decision and reasoning, a shortened screen
+    description, and how the iteration went, so a run can be understood
+    without opening the saved screenshots.
+
+    Args:
+        state: The loop state at the end of an iteration, before
+            record_progress updates the retry counter.
+
+    Returns:
+        The log text, one line per field, without a trailing newline.
+    """
+    action = state.next_action
+    if action is None:
+        decision_line = "no decision"
+        reasoning = "-"
+    else:
+        decision_line = f'{action.decision.value} -> "{action.target}"'
+        reasoning = action.reasoning
+
+    description = state.screen_description or "-"
+    if len(description) > LOOP_LOG_DESCRIPTION_CHARS:
+        description = description[:LOOP_LOG_DESCRIPTION_CHARS].rstrip() + "..."
+
+    if state.error is None:
+        result = "ok"
+    else:
+        attempt = min(state.retries + 1, LOOP_MAX_STEP_RETRIES)
+        result = f"FAILED (retry {attempt}/{LOOP_MAX_STEP_RETRIES}): {state.error}"
+
+    return (
+        f"[iter {state.iteration:02d}] {decision_line}\n"
+        f"  screen: {description}\n"
+        f"  why:    {reasoning}\n"
+        f"  result: {result}"
     )
 
 
