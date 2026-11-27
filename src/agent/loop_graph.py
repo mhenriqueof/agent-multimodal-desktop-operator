@@ -573,12 +573,20 @@ def _format_iteration_log(state: LoopState) -> str:
         attempt = min(state.retries + 1, LOOP_MAX_STEP_RETRIES)
         result = f"FAILED (retry {attempt}/{LOOP_MAX_STEP_RETRIES}): {state.error}"
 
-    return (
-        f"[iter {state.iteration:02d}] {decision_line}\n"
-        f"  screen: {description}\n"
-        f"  why:    {reasoning}\n"
-        f"  result: {result}"
-    )
+    lines = [
+        f"[iter {state.iteration:02d}] {decision_line}",
+        f"  screen: {description}",
+        f"  why:    {reasoning}",
+    ]
+    if (
+        action is not None
+        and action.decision == DecisionType.READ_SCREEN
+        and state.error is None
+        and state.observations
+    ):
+        lines.append(f"  read:   {_one_line(state.observations[-1])}")
+    lines.append(f"  result: {result}")
+    return "\n".join(lines)
 
 
 def record_progress(state: LoopState) -> LoopState:

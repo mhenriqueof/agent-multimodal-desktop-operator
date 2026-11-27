@@ -66,4 +66,3 @@ def test_clear_screenshots_ignores_missing_folder(
     monkeypatch.setattr("agent.screen.LOOP_SCREENSHOT_DIR", str(tmp_path / "nope"))
 
     clear_screenshots()
-    
