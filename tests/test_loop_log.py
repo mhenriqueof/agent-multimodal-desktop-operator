@@ -91,3 +91,18 @@ def test_record_progress_logs_even_when_run_is_finished(
         record_progress(state)
 
     assert "[iter 05]" in caplog.text
+
+
+def test_log_keeps_reasoning_on_one_line() -> None:
+    """Stray line breaks in the reasoning must not push other fields onto its line."""
+    action = NextAction(
+        decision=DecisionType.CLICK,
+        description="d",
+        target="t",
+        reasoning="First line.\r\nSecond   line.",
+    )
+    state = LoopState(task="t", next_action=action)
+
+    text = _format_iteration_log(state)
+
+    assert "why:    First line. Second line.\n  result: ok" in text

@@ -524,6 +524,19 @@ def finish_step(state: LoopState) -> LoopState:
     )
 
 
+def _one_line(text: str) -> str:
+    """
+    Collapses all whitespace, including line breaks, into single spaces.
+
+    Args:
+        text: The text to flatten.
+
+    Returns:
+        The text on a single line.
+    """
+    return " ".join(text.split())
+
+
 def _format_iteration_log(state: LoopState) -> str:
     """
     Builds the multi-line log text that summarizes one loop iteration.
@@ -545,9 +558,9 @@ def _format_iteration_log(state: LoopState) -> str:
         reasoning = "-"
     else:
         decision_line = f'{action.decision.value} -> "{action.target}"'
-        reasoning = action.reasoning
+        reasoning = _one_line(action.reasoning)
 
-    description = state.screen_description or "-"
+    description = _one_line(state.screen_description or "-")
     if len(description) > LOOP_LOG_DESCRIPTION_CHARS:
         description = description[:LOOP_LOG_DESCRIPTION_CHARS].rstrip() + "..."
 
