@@ -6,6 +6,8 @@ screen, acting on the current plan step, and (in later additions)
 verifying the result and routing to the next step.
 """
 
+import logging
+
 from langgraph.graph import END, StateGraph
 
 from agent import actions_graph, reading_graph, vision_graph
@@ -18,11 +20,13 @@ from agent.planning_schemas import ActionStep, DecisionType, StepType
 from agent.reading_schemas import ReadingState
 from agent.screen import (
     capture_screenshot,
+    clear_screenshots,
     screen_change_fraction,
     wait_until_stable,
 )
 from agent.settings import (
     EYES_SCREEN_DESCRIPTION_QUESTION,
+    LOOP_LOG_DESCRIPTION_CHARS,
     LOOP_MAX_ITERATIONS,
     LOOP_MAX_STEP_RETRIES,
     LOOP_MIN_SCREEN_CHANGE,
@@ -35,6 +39,8 @@ from agent.vision_schemas import VisionState
 _VERIFIED_STEP_TYPES = frozenset(
     {StepType.CLICK, StepType.TYPE_TEXT, StepType.NAVIGATE, StepType.PRESS_KEY}
 )
+
+logger = logging.getLogger(__name__)
 
 
 class LoopError(Exception):
@@ -416,7 +422,9 @@ def run_loop(task: str) -> LoopState:
 
     Raises:
         GraphRecursionError: If the run exceeds LOOP_RECURSION_LIMIT steps.
+        ScreenCaptureError: If old screenshots cannot be deleted.
     """
+    clear_screenshots()
     output = build_graph().invoke(
         LoopState(task=task),
         {"recursion_limit": LOOP_RECURSION_LIMIT},
@@ -519,6 +527,68 @@ def finish_step(state: LoopState) -> LoopState:
     )
 
 
+def _one_line(text: str) -> str:
+    """
+    Collapses all whitespace, including line breaks, into single spaces.
+
+    Args:
+        text: The text to flatten.
+
+    Returns:
+        The text on a single line.
+    """
+    return " ".join(text.split())
+
+
+def _format_iteration_log(state: LoopState) -> str:
+    """
+    Builds the multi-line log text that summarizes one loop iteration.
+
+    Shows the Brain's decision and reasoning, a shortened screen
+    description, and how the iteration went, so a run can be understood
+    without opening the saved screenshots.
+
+    Args:
+        state: The loop state at the end of an iteration, before
+            record_progress updates the retry counter.
+
+    Returns:
+        The log text, one line per field, without a trailing newline.
+    """
+    action = state.next_action
+    if action is None:
+        decision_line = "no decision"
+        reasoning = "-"
+    else:
+        decision_line = f'{action.decision.value} -> "{action.target}"'
+        reasoning = _one_line(action.reasoning)
+
+    description = _one_line(state.screen_description or "-")
+    if len(description) > LOOP_LOG_DESCRIPTION_CHARS:
+        description = description[:LOOP_LOG_DESCRIPTION_CHARS].rstrip() + "..."
+
+    if state.error is None:
+        result = "ok"
+    else:
+        attempt = min(state.retries + 1, LOOP_MAX_STEP_RETRIES)
+        result = f"FAILED (retry {attempt}/{LOOP_MAX_STEP_RETRIES}): {state.error}"
+
+    lines = [
+        f"[iter {state.iteration:02d}] {decision_line}",
+        f"  screen: {description}",
+        f"  why:    {reasoning}",
+    ]
+    if (
+        action is not None
+        and action.decision == DecisionType.READ_SCREEN
+        and state.error is None
+        and state.observations
+    ):
+        lines.append(f"  read:   {_one_line(state.observations[-1])}")
+    lines.append(f"  result: {result}")
+    return "\n".join(lines)
+
+
 def record_progress(state: LoopState) -> LoopState:
     """
     Node: records how the iteration went and counts consecutive failures.
@@ -537,6 +607,8 @@ def record_progress(state: LoopState) -> LoopState:
         The updated state. A good iteration resets `retries`. A failed
         one increases it, and may mark the run FAILED.
     """
+    logger.info(_format_iteration_log(state))
+
     if state.status != LoopStatus.RUNNING:
         return state
 

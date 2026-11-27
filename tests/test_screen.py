@@ -1,10 +1,11 @@
 """Tests for the screen capture helper."""
 
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
-from agent.screen import ScreenCaptureError, capture_screenshot
+from agent.screen import ScreenCaptureError, capture_screenshot, clear_screenshots
 
 
 def test_capture_screenshot_saves_png_named_after_label(tmp_path, monkeypatch):
@@ -42,3 +43,26 @@ def test_capture_screenshot_wraps_os_errors(tmp_path, monkeypatch):
         pytest.raises(ScreenCaptureError, match="no display"),
     ):
         capture_screenshot("broken")
+
+
+def test_clear_screenshots_deletes_only_pngs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Old screenshots must go, but unrelated files in the folder must stay."""
+    monkeypatch.setattr("agent.screen.LOOP_SCREENSHOT_DIR", str(tmp_path))
+    (tmp_path / "iter_01_before.png").write_bytes(b"x")
+    (tmp_path / "notes.txt").write_text("keep me")
+
+    clear_screenshots()
+
+    assert not (tmp_path / "iter_01_before.png").exists()
+    assert (tmp_path / "notes.txt").exists()
+
+
+def test_clear_screenshots_ignores_missing_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A first run, before the folder exists, must not crash."""
+    monkeypatch.setattr("agent.screen.LOOP_SCREENSHOT_DIR", str(tmp_path / "nope"))
+
+    clear_screenshots()

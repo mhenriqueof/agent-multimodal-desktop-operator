@@ -47,6 +47,7 @@ def world():
     """Mocks everything outside the loop: the Brain, the Eyes, the Hands,
     the screen and the speech. By default every action reacts on screen."""
     with (
+        patch("agent.loop_graph.clear_screenshots"),
         patch("agent.loop_graph.decide_next_action") as decide,
         patch(
             "agent.loop_graph._describe_screen", return_value="A desktop."
@@ -212,8 +213,9 @@ def test_run_loop_recovers_from_a_failed_decision(world):
     assert state.iteration == 1
 
 
+@patch("agent.loop_graph.clear_screenshots")
 @patch("agent.loop_graph.build_graph")
-def test_run_loop_sets_the_recursion_limit(mock_build):
+def test_run_loop_sets_the_recursion_limit(mock_build, _mock_clear):
     """The loop runs several nodes per iteration, so the safety limit
     must be set explicitly instead of relying on a version-dependent
     default."""
@@ -224,3 +226,14 @@ def test_run_loop_sets_the_recursion_limit(mock_build):
     config = mock_build.return_value.invoke.call_args.args[1]
     assert config == {"recursion_limit": LOOP_RECURSION_LIMIT}
     assert state.task == "Find the card"
+
+
+def test_run_loop_clears_old_screenshots_before_starting(world):
+    """Old screenshots must be gone before the run begins, or files
+    from a past run could be mistaken for the current one."""
+    world.decide.side_effect = [_decision(DecisionType.FINISH)]
+
+    with patch("agent.loop_graph.clear_screenshots") as clear:
+        run_loop("Find the cheapest GTX 1060")
+
+    clear.assert_called_once_with()
