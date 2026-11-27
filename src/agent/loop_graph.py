@@ -583,6 +583,8 @@ def record_progress(state: LoopState) -> LoopState:
         The updated state. A good iteration resets `retries`. A failed
         one increases it, and may mark the run FAILED.
     """
+    logger.info(_format_iteration_log(state))
+
     if state.status != LoopStatus.RUNNING:
         return state
 

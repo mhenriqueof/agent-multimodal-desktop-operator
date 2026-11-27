@@ -1,7 +1,11 @@
-"""Tests for the perception-action loop's per-iteration log text."""
+"""Tests for the perception-action loop's per-iteration logging."""
 
-from agent.loop_graph import _format_iteration_log
-from agent.loop_schemas import LoopState
+import logging
+
+import pytest
+
+from agent.loop_graph import _format_iteration_log, record_progress
+from agent.loop_schemas import LoopState, LoopStatus
 from agent.planning_schemas import DecisionType, NextAction
 from agent.settings import LOOP_LOG_DESCRIPTION_CHARS
 
@@ -61,3 +65,29 @@ def test_log_failure_shows_attempt_number() -> None:
     text = _format_iteration_log(state)
 
     assert "FAILED (retry 2/2): click failed: x" in text
+
+
+def test_record_progress_logs_the_iteration(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Every iteration must reach the log, or a run cannot be understood later."""
+    state = LoopState(task="t", iteration=2, next_action=_action())
+
+    with caplog.at_level(logging.INFO, logger="agent.loop_graph"):
+        record_progress(state)
+
+    assert '[iter 02] click -> "the search box"' in caplog.text
+
+
+def test_record_progress_logs_even_when_run_is_finished(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The final iteration must be logged too, not skipped by the early return."""
+    state = LoopState(
+        task="t", iteration=5, status=LoopStatus.DONE, next_action=_action()
+    )
+
+    with caplog.at_level(logging.INFO, logger="agent.loop_graph"):
+        record_progress(state)
+
+    assert "[iter 05]" in caplog.text
