@@ -20,6 +20,7 @@ from agent.planning_schemas import ActionStep, DecisionType, StepType
 from agent.reading_schemas import ReadingState
 from agent.screen import (
     capture_screenshot,
+    clear_screenshots,
     screen_change_fraction,
     wait_until_stable,
 )
@@ -421,7 +422,9 @@ def run_loop(task: str) -> LoopState:
 
     Raises:
         GraphRecursionError: If the run exceeds LOOP_RECURSION_LIMIT steps.
+        ScreenCaptureError: If old screenshots cannot be deleted.
     """
+    clear_screenshots()
     output = build_graph().invoke(
         LoopState(task=task),
         {"recursion_limit": LOOP_RECURSION_LIMIT},

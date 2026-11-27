@@ -53,6 +53,28 @@ def capture_screenshot(label: str) -> str:
     return str(path)
 
 
+def clear_screenshots() -> None:
+    """
+    Deletes the PNG screenshots left in the screenshots directory.
+
+    Only .png files directly inside the directory are removed. The
+    directory itself and any other file are left alone. Does nothing if
+    the directory does not exist yet.
+
+    Raises:
+        ScreenCaptureError: If a screenshot cannot be deleted.
+    """
+    directory = Path(LOOP_SCREENSHOT_DIR)
+    if not directory.is_dir():
+        return
+
+    for path in directory.glob("*.png"):
+        try:
+            path.unlink()
+        except OSError as error:
+            raise ScreenCaptureError(f"Could not delete {path}: {error}") from error
+
+
 def _load_comparable(image_path: str) -> Image.Image:
     """
     Loads an image as a small grayscale copy, ready for comparison.
