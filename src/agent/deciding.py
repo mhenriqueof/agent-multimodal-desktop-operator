@@ -9,6 +9,7 @@ Groq-hosted LLM with structured output.
 import os
 
 from dotenv import load_dotenv
+from groq import BadRequestError
 from langchain_core.runnables import Runnable
 from langchain_groq import ChatGroq
 from pydantic import SecretStr
@@ -157,20 +158,26 @@ def decide_next_action(
         The validated next action.
 
     Raises:
-        DecisionError: If the Brain returns no usable decision.
+        DecisionError: If the Brain returns no usable decision, or the
+            provider rejects its reply (e.g. plain text instead of the
+            required structured output).
         ValueError: If the GROQ_API_KEY environment variable is not set.
     """
-    result = _get_llm().invoke(
-        [
-            ("system", _SYSTEM_PROMPT),
-            (
-                "human",
-                _build_context(
-                    task, screen_description, history, observations, last_error
+    try:
+        result = _get_llm().invoke(
+            [
+                ("system", _SYSTEM_PROMPT),
+                (
+                    "human",
+                    _build_context(
+                        task, screen_description, history, observations, last_error
+                    ),
                 ),
-            ),
-        ]
-    )
+            ]
+        )
+    except BadRequestError as error:
+        raise DecisionError(f"The Brain's reply was rejected: {error}") from error
+
     if not isinstance(result, NextAction):
         raise DecisionError("The Brain returned no usable decision.")
     return result

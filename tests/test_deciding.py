@@ -2,7 +2,9 @@
 
 from unittest.mock import patch
 
+import httpx
 import pytest
+from groq import AuthenticationError, BadRequestError
 
 from agent.deciding import DecisionError, decide_next_action
 from agent.planning_schemas import DecisionType, NextAction
@@ -87,3 +89,29 @@ def test_decide_next_action_requires_the_api_key(monkeypatch):
 
     with pytest.raises(ValueError, match="GROQ_API_KEY"):
         decide_next_action("Find a movie", "A desktop.", [], [])
+
+
+def _groq_error(error_class: type, status_code: int):
+    request = httpx.Request("POST", "https://api.groq.com")
+    response = httpx.Response(status_code, request=request)
+    return error_class("boom", response=response, body=None)
+
+
+def test_decide_turns_a_rejected_reply_into_a_decision_error() -> None:
+    """A Brain that answers in plain text must be recorded as a failed
+    attempt and retried, not crash the whole run."""
+    with patch("agent.deciding._get_llm") as get_llm:
+        get_llm.return_value.invoke.side_effect = _groq_error(BadRequestError, 400)
+
+        with pytest.raises(DecisionError, match="rejected"):
+            decide_next_action("task", "A desktop.", [], [])
+
+
+def test_decide_does_not_hide_other_provider_errors() -> None:
+    """A wrong API key is a setup problem. Retrying it would waste
+    requests, so it must still surface as it is."""
+    with patch("agent.deciding._get_llm") as get_llm:
+        get_llm.return_value.invoke.side_effect = _groq_error(AuthenticationError, 401)
+
+        with pytest.raises(AuthenticationError):
+            decide_next_action("task", "A desktop.", [], [])
