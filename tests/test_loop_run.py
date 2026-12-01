@@ -19,7 +19,6 @@ from agent.vision_graph import VisionError
 from agent.vision_schemas import VisualTarget
 
 _TARGETS = {
-    DecisionType.NAVIGATE: "gtx 1060 amazon",
     DecisionType.CLICK: "the search box in the middle of the page",
     DecisionType.TYPE_TEXT: "GTX 1060",
     DecisionType.PRESS_KEY: "enter",
@@ -88,7 +87,7 @@ def test_run_loop_acts_until_the_brain_finishes(world):
     """The happy path: each decision is acted on and verified, and the
     run ends DONE with the answer said once the Brain finishes."""
     world.decide.side_effect = [
-        _decision(DecisionType.NAVIGATE),
+        _decision(DecisionType.TYPE_TEXT),
         _decision(DecisionType.CLICK),
         _decision(DecisionType.FINISH),
     ]
@@ -99,7 +98,7 @@ def test_run_loop_acts_until_the_brain_finishes(world):
     assert state.error is None
     assert state.iteration == 3
     assert state.answer == "It costs $79.97."
-    assert _sent_step_types(world) == [StepType.NAVIGATE, StepType.CLICK]
+    assert _sent_step_types(world) == [StepType.TYPE_TEXT, StepType.CLICK]
     world.say.assert_called_once_with("It costs $79.97.")
 
 
