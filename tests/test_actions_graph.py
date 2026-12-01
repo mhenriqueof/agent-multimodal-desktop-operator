@@ -128,7 +128,9 @@ def test_click_moves_then_clicks_and_records_it(_size, mock_move, mock_click):
     mock_move.assert_called_once_with(842, 402, duration=ACTIONS_MOVE_DURATION_SECONDS)
     mock_click.assert_called_once_with()
     assert result.step_type == StepType.CLICK
-    assert result.summary == "Clicked at (842, 402)."
+    assert result.summary == (
+        'Clicked "the search bar at the top of the page" at (842, 402).'
+    )
 
 
 @patch("agent.actions_graph.pyautogui.click")
@@ -160,7 +162,7 @@ def test_type_text_pastes_the_target_and_records_it(mock_paste):
 
     mock_paste.assert_called_once_with("GTX 1060")
     assert result.step_type == StepType.TYPE_TEXT
-    assert result.summary == "Typed 8 characters."
+    assert result.summary == 'Typed "GTX 1060".'
 
 
 @patch("agent.actions_graph._paste_text")
@@ -213,7 +215,9 @@ def test_perform_action_populates_result_and_preserves_input(
     result_state = perform_action(state)
 
     assert result_state.result is not None
-    assert result_state.result.summary == "Clicked at (842, 402)."
+    assert result_state.result.summary == (
+        'Clicked "the search bar at the top of the page" at (842, 402).'
+    )
     assert result_state.step == state.step
     assert (result_state.x, result_state.y) == (842, 402)
 

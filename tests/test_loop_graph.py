@@ -13,6 +13,7 @@ from agent.loop_graph import (
     LoopError,
     _current_step,
     _describe_screen,
+    _with_repeat_warning,
     act_on_step,
     decide_step,
     describe_screen_step,
@@ -34,6 +35,8 @@ from agent.settings import (
     LOOP_MAX_ITERATIONS,
     LOOP_MAX_STEP_RETRIES,
     LOOP_MIN_SCREEN_CHANGE,
+    LOOP_REPEAT_FAIL_COUNT,
+    LOOP_REPEAT_WARNING_COUNT,
 )
 from agent.vision_graph import VisionError
 from agent.vision_schemas import VisualTarget
@@ -718,6 +721,22 @@ def test_route_decision_goes_to_progress_without_a_decision():
     assert route_decision(state) == "progress"
 
 
+def test_route_decision_does_not_act_on_a_failed_run():
+    """A decision that already ended the run must not be carried out."""
+    state = LoopState(
+        task="t",
+        status=LoopStatus.FAILED,
+        next_action=NextAction(
+            decision=DecisionType.CLICK,
+            description="d",
+            target="the box",
+            reasoning="r",
+        ),
+    )
+
+    assert route_decision(state) == "progress"
+
+
 @patch("agent.loop_graph.decide_next_action")
 def test_decide_step_drops_the_old_decision_when_the_description_failed(mock_decide):
     """A decision from the previous iteration is about an older screen,
@@ -751,3 +770,74 @@ def test_describe_screen_step_clears_an_old_description_error(_describe):
     new_state = describe_screen_step(state)
 
     assert new_state.error is None
+
+
+def _repeat_action(decision: DecisionType, target: str) -> NextAction:
+    return NextAction(decision=decision, description="d", target=target, reasoning="r")
+
+
+def test_warning_is_added_after_a_decision_repeats():
+    """The Brain must be told when it repeats itself, or it never learns."""
+    state = LoopState(
+        task="t",
+        decision_counts={"click:the box": LOOP_REPEAT_WARNING_COUNT},
+    )
+
+    warning = _with_repeat_warning(state)
+
+    assert warning is not None
+    assert "click:the box" in warning
+
+
+def test_no_warning_before_a_decision_repeats():
+    """A decision made once is normal, so no warning should appear."""
+    state = LoopState(task="t", decision_counts={"click:the box": 1})
+
+    assert _with_repeat_warning(state) is None
+
+
+def test_warning_keeps_the_previous_error():
+    """The real error must not be lost when a warning is added."""
+    state = LoopState(
+        task="t",
+        error="click failed: x",
+        decision_counts={"click:the box": LOOP_REPEAT_WARNING_COUNT},
+    )
+
+    warning = _with_repeat_warning(state)
+
+    assert warning is not None
+    assert warning.startswith("click failed: x")
+
+
+@patch("agent.loop_graph.decide_next_action")
+def test_decide_step_fails_the_run_at_the_repeat_limit(mock_decide):
+    """The same decision too many times means the Brain is stuck."""
+    action = _repeat_action(DecisionType.CLICK, "the box")
+    mock_decide.return_value = action
+    state = LoopState(
+        task="t",
+        screen_description="A page.",
+        decision_counts={"click:the box": LOOP_REPEAT_FAIL_COUNT - 1},
+    )
+
+    new_state = decide_step(state)
+
+    assert new_state.status == LoopStatus.FAILED
+    assert new_state.error is not None
+    assert "same decision" in new_state.error
+
+
+@patch("agent.loop_graph.decide_next_action")
+def test_decide_step_exempts_scrolling_keys_from_the_limit(mock_decide):
+    """Scrolling with pagedown is a legitimate repeat and must not fail the run."""
+    mock_decide.return_value = _repeat_action(DecisionType.PRESS_KEY, "pagedown")
+    state = LoopState(
+        task="t",
+        screen_description="A page.",
+        decision_counts={"press_key:pagedown": LOOP_REPEAT_FAIL_COUNT - 1},
+    )
+
+    new_state = decide_step(state)
+
+    assert new_state.status == LoopStatus.RUNNING

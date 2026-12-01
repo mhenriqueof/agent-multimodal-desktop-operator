@@ -14,6 +14,7 @@ from agent.settings import (
     LOOP_MAX_ITERATIONS,
     LOOP_MAX_STEP_RETRIES,
     LOOP_RECURSION_LIMIT,
+    LOOP_REPEAT_FAIL_COUNT,
 )
 from agent.vision_graph import VisionError
 from agent.vision_schemas import VisualTarget
@@ -155,9 +156,18 @@ def test_run_loop_fails_when_the_screen_never_reacts(world):
 
 
 def test_run_loop_fails_when_the_brain_never_finishes(world):
-    """A Brain that keeps working without finishing must be stopped by
-    the iteration limit, without one more request."""
-    world.decide.return_value = _decision(DecisionType.READ_SCREEN)
+    """A Brain that keeps working without finishing, even with a
+    different decision each time, must be stopped by the iteration
+    limit, without one more request."""
+    world.decide.side_effect = [
+        NextAction(
+            decision=DecisionType.READ_SCREEN,
+            description="A decision",
+            target=f"question {number}",
+            reasoning="Because.",
+        )
+        for number in range(LOOP_MAX_ITERATIONS + 5)
+    ]
 
     state = run_loop("Find the cheapest GTX 1060")
 
@@ -236,3 +246,16 @@ def test_run_loop_clears_old_screenshots_before_starting(world):
         run_loop("Find the cheapest GTX 1060")
 
     clear.assert_called_once_with()
+
+
+def test_run_loop_fails_when_the_brain_repeats_the_same_decision(world):
+    """The same decision again and again means the Brain is stuck, so
+    the run must end early instead of spending every iteration."""
+    world.decide.return_value = _decision(DecisionType.READ_SCREEN)
+
+    state = run_loop("Find the cheapest GTX 1060")
+
+    assert state.status == LoopStatus.FAILED
+    assert world.decide.call_count == LOOP_REPEAT_FAIL_COUNT
+    assert state.error is not None
+    assert "same decision" in state.error

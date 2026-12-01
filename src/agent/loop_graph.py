@@ -16,7 +16,7 @@ from agent.actions_schemas import ActionResult, ActionState
 from agent.answering import AnswerError, compose_answer_text
 from agent.deciding import DecisionError, decide_next_action
 from agent.loop_schemas import LoopState, LoopStatus
-from agent.planning_schemas import ActionStep, DecisionType, StepType
+from agent.planning_schemas import ActionStep, DecisionType, NextAction, StepType
 from agent.reading_schemas import ReadingState
 from agent.screen import (
     capture_screenshot,
@@ -31,6 +31,9 @@ from agent.settings import (
     LOOP_MAX_STEP_RETRIES,
     LOOP_MIN_SCREEN_CHANGE,
     LOOP_RECURSION_LIMIT,
+    LOOP_REPEAT_EXEMPT_KEYS,
+    LOOP_REPEAT_FAIL_COUNT,
+    LOOP_REPEAT_WARNING_COUNT,
 )
 from agent.speech import say
 from agent.vision_graph import VisionError
@@ -203,6 +206,46 @@ def describe_screen_step(state: LoopState) -> LoopState:
     return state.model_copy(update=update)
 
 
+def _decision_key(action: NextAction) -> str:
+    """
+    Builds the key that identifies a decision for repeat counting.
+
+    Args:
+        action: The action the Brain chose.
+
+    Returns:
+        The decision type and target joined in one string.
+    """
+    return f"{action.decision.value}:{action.target.strip().lower()}"
+
+
+def _with_repeat_warning(state: LoopState) -> str | None:
+    """
+    Adds a warning about repeated decisions to the last error.
+
+    Args:
+        state: The current loop state.
+
+    Returns:
+        The last error, followed by a warning if any decision has been
+        made LOOP_REPEAT_WARNING_COUNT times or more. None if there is
+        neither.
+    """
+    repeated = [
+        key
+        for key, count in state.decision_counts.items()
+        if count >= LOOP_REPEAT_WARNING_COUNT
+    ]
+    if not repeated:
+        return state.error
+    warning = (
+        f"You already made these decisions several times: "
+        f"{', '.join(repeated)}. Do something different, or finish if "
+        f"the readings already answer the task."
+    )
+    return f"{state.error} {warning}" if state.error else warning
+
+
 def decide_step(state: LoopState) -> LoopState:
     """
     Node: asks the Brain for the next action.
@@ -246,20 +289,31 @@ def decide_step(state: LoopState) -> LoopState:
             screen_description=state.screen_description,
             history=[record.summary for record in state.history],
             observations=state.observations,
-            last_error=state.error,
+            last_error=_with_repeat_warning(state),
         )
     except DecisionError as error:
         return state.model_copy(
             update={"next_action": None, "error": f"decide failed: {error}"}
         )
 
-    return state.model_copy(
-        update={
-            "next_action": action,
-            "iteration": state.iteration + 1,
-            "error": None,
-        }
+    key = _decision_key(action)
+    count = state.decision_counts.get(key, 0) + 1
+    counts = {**state.decision_counts, key: count}
+
+    exempt = (
+        action.decision == DecisionType.PRESS_KEY
+        and action.target.strip().lower() in LOOP_REPEAT_EXEMPT_KEYS
     )
+    update: dict = {
+        "next_action": action,
+        "iteration": state.iteration + 1,
+        "decision_counts": counts,
+        "error": None,
+    }
+    if count >= LOOP_REPEAT_FAIL_COUNT and not exempt:
+        update["status"] = LoopStatus.FAILED
+        update["error"] = f"The Brain made the same decision {count} times: {key}."
+    return state.model_copy(update=update)
 
 
 def act_on_step(state: LoopState) -> LoopState:
@@ -641,11 +695,14 @@ def route_decision(state: LoopState) -> str:
     Returns:
         "progress" if there is no fresh decision (the screen could not
         be described, the Brain failed, or the run ran out of
-        iterations), "finish" for a finish decision, "read" for
-        read_screen, and "act" for every other decision.
+        iterations), also when the run is already FAILED, so a decision
+        that ended the run is not carried out. "finish" for a finish decision,
+        "read" for read_screen, and "act" for every other decision.
     """
     action = state.next_action
     if action is None:
+        return "progress"
+    if state.status != LoopStatus.RUNNING:
         return "progress"
     if action.decision == DecisionType.FINISH:
         return "finish"

@@ -6,7 +6,7 @@ import httpx
 import pytest
 from groq import AuthenticationError, BadRequestError
 
-from agent.deciding import DecisionError, decide_next_action
+from agent.deciding import DecisionError, _build_context, decide_next_action
 from agent.planning_schemas import DecisionType, NextAction
 
 
@@ -115,3 +115,18 @@ def test_decide_does_not_hide_other_provider_errors() -> None:
 
         with pytest.raises(AuthenticationError):
             decide_next_action("task", "A desktop.", [], [])
+
+
+def test_context_nudges_to_finish_when_something_was_read() -> None:
+    """With readings in hand, the Brain must be reminded it can finish."""
+    message = _build_context("task", "A page.", [], ["Christopher Nolan"], None)
+
+    assert "You have read 1 thing(s)" in message
+    assert "decide finish" in message
+
+
+def test_context_has_no_finish_nudge_before_any_reading() -> None:
+    """Nothing read yet means nothing to finish from, so no nudge."""
+    message = _build_context("task", "A page.", [], [], None)
+
+    assert "decide finish" not in message

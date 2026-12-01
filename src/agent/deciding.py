@@ -141,6 +141,11 @@ def _build_context(
         "Actions done so far:\n" + _numbered(history, "(none yet)"),
         "Read from the screen so far:\n" + _numbered(observations, "(nothing yet)"),
     ]
+    if observations:
+        sections.append(
+            f"You have read {len(observations)} thing(s) from the screen. "
+            "If they already answer the task, decide finish."
+        )
     if last_error:
         sections.append(f"The previous attempt failed: {last_error}")
     return "\n\n".join(sections)
