@@ -103,9 +103,10 @@ def _click(state: ActionState) -> ActionResult:
     _check_in_bounds(state.x, state.y)
     pyautogui.moveTo(state.x, state.y, duration=ACTIONS_MOVE_DURATION_SECONDS)
     pyautogui.click()
+
     return ActionResult(
         step_type=StepType.CLICK,
-        summary=f"Clicked at ({state.x}, {state.y}).",
+        summary=f'Clicked "{state.step.target}" at ({state.x}, {state.y}).',
     )
 
 
@@ -133,7 +134,7 @@ def _type_text(state: ActionState) -> ActionResult:
 
     return ActionResult(
         step_type=StepType.TYPE_TEXT,
-        summary=f"Typed {len(text)} characters.",
+        summary=f'Typed "{text}".',
     )
 
 
