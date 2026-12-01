@@ -19,7 +19,6 @@ class StepType(str, Enum):
     so downstream code can safely branch on it.
     """
 
-    NAVIGATE = "navigate"
     TYPE_TEXT = "type_text"
     CLICK = "click"
     PRESS_KEY = "press_key"
@@ -35,9 +34,9 @@ class ActionStep(BaseModel):
         step_type: The category of action to perform.
         description: Human-readable summary of the step, useful for
             logging, debugging, and TTS narration.
-        target: The concrete parameter for this step (e.g. a URL to navigate
-            to, text to type, an element to click, or a key to press). Empty
-            string for steps that don't require one (e.g. read_screen).
+        target: The concrete parameter for this step (e.g. text to type, an
+            element to click, or a key to press). Empty string for steps that
+            don't require one (e.g. read_screen).
     """
 
     step_type: StepType
@@ -52,7 +51,6 @@ class DecisionType(str, Enum):
     Mirrors the executable step types, minus speak, plus finish.
     """
 
-    NAVIGATE = "navigate"
     TYPE_TEXT = "type_text"
     CLICK = "click"
     PRESS_KEY = "press_key"
@@ -67,9 +65,8 @@ class NextAction(BaseModel):
     Attributes:
         decision: What to do next, or finish when the task is complete.
         description: Human-readable summary of the action, for logs.
-        target: The concrete parameter for the action (URL or search
-            terms, text to type, element to click, key to press, or the
-            question to read). Empty for finish.
+        target: The concrete parameter for the action (text to type, element
+        to click, key to press, or the question to read). Empty for finish.
         reasoning: Why this action was chosen, based on what the Brain
             was told about the screen. Used for debugging only.
     """

@@ -14,12 +14,12 @@ from agent.planning_schemas import (
 def test_action_step_accepts_valid_step_type():
     """A valid step_type should build without error."""
     step = ActionStep(
-        step_type=StepType.NAVIGATE,
+        step_type=StepType.CLICK,
         description="Open Amazon",
-        target="https://www.amazon.com",
+        target="the search box",
     )
-    assert step.step_type == StepType.NAVIGATE
-    assert step.target == "https://www.amazon.com"
+    assert step.step_type == StepType.CLICK
+    assert step.target == "the search box"
 
 
 def test_action_step_rejects_invalid_step_type():

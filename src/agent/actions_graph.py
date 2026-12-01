@@ -14,7 +14,6 @@ from langgraph.graph import END, StateGraph
 from agent.actions_schemas import ActionResult, ActionState
 from agent.planning_schemas import StepType
 from agent.settings import (
-    ACTIONS_ADDRESS_BAR_DELAY_SECONDS,
     ACTIONS_ALLOWED_KEYS,
     ACTIONS_CLIPBOARD_DELAY_SECONDS,
     ACTIONS_MOVE_DURATION_SECONDS,
@@ -138,38 +137,6 @@ def _type_text(state: ActionState) -> ActionResult:
     )
 
 
-def _navigate(state: ActionState) -> ActionResult:
-    """
-    Opens a URL, or searches for plain text, in the focused browser window.
-
-    Focuses the address bar with Ctrl+L, pastes the target, and presses
-    Enter. The browser decides whether the text is an address or a search.
-    The browser window must already have focus, and this does not wait
-    for the page to load.
-
-    Args:
-        state: The action state, whose step target is a URL or search terms.
-
-    Returns:
-        A record of the target that was sent.
-
-    Raises:
-        ActionError: If there is nothing to open or search for.
-    """
-    url = state.step.target
-    if not url:
-        raise ActionError("A navigate step needs a URL in its target.")
-
-    pyautogui.hotkey("ctrl", "l")
-    time.sleep(ACTIONS_ADDRESS_BAR_DELAY_SECONDS)
-    _paste_text(url)
-    pyautogui.press("enter")
-    return ActionResult(
-        step_type=StepType.NAVIGATE,
-        summary=f"Navigated to {url}.",
-    )
-
-
 def _press_key(state: ActionState) -> ActionResult:
     """
     Presses a single key on the keyboard.
@@ -223,8 +190,6 @@ def perform_action(state: ActionState) -> ActionState:
         result = _click(state)
     elif step_type == StepType.TYPE_TEXT:
         result = _type_text(state)
-    elif step_type == StepType.NAVIGATE:
-        result = _navigate(state)
     elif step_type == StepType.PRESS_KEY:
         result = _press_key(state)
     else:

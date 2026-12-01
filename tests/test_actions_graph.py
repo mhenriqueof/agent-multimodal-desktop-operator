@@ -11,7 +11,6 @@ from agent.actions_graph import (
     _check_in_bounds,
     _click,
     _configure_input,
-    _navigate,
     _paste_text,
     _press_key,
     _type_text,
@@ -39,15 +38,6 @@ def _type_state(text: str, replace_existing: bool = False) -> ActionState:
         target=text,
     )
     return ActionState(step=step, replace_existing=replace_existing)
-
-
-def _navigate_state(url: str) -> ActionState:
-    step = ActionStep(
-        step_type=StepType.NAVIGATE,
-        description="Open the store",
-        target=url,
-    )
-    return ActionState(step=step)
 
 
 def _press_state(key: str) -> ActionState:
@@ -205,42 +195,6 @@ def test_type_text_does_not_select_all_by_default(mock_hotkey, _paste):
     """The first attempt must only add text. Selecting everything
     there could wipe out what the user already typed."""
     _type_text(_type_state("GTX 1060"))
-
-    mock_hotkey.assert_not_called()
-
-
-@patch("agent.actions_graph.pyautogui.press")
-@patch("agent.actions_graph._paste_text")
-@patch("agent.actions_graph.time.sleep")
-@patch("agent.actions_graph.pyautogui.hotkey")
-def test_navigate_focuses_address_bar_then_pastes_url_then_enters(
-    mock_hotkey, _sleep, mock_paste, mock_press
-):
-    """The order matters: the address bar must have focus before the
-    URL is pasted, and Enter comes last."""
-    url = "https://www.amazon.com/s?k=GTX+1060"
-    calls = MagicMock()
-    calls.attach_mock(mock_hotkey, "hotkey")
-    calls.attach_mock(mock_paste, "paste")
-    calls.attach_mock(mock_press, "press")
-
-    result = _navigate(_navigate_state(url))
-
-    assert calls.mock_calls == [
-        call.hotkey("ctrl", "l"),
-        call.paste(url),
-        call.press("enter"),
-    ]
-    assert result.step_type == StepType.NAVIGATE
-    assert result.summary == f"Navigated to {url}."
-
-
-@patch("agent.actions_graph.pyautogui.hotkey")
-def test_navigate_requires_url(mock_hotkey):
-    """An empty target means there is nowhere to go, and no keys
-    must be sent blindly."""
-    with pytest.raises(ActionError):
-        _navigate(_navigate_state(""))
 
     mock_hotkey.assert_not_called()
 

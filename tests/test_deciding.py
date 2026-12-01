@@ -45,7 +45,7 @@ def test_decide_next_action_sends_everything_the_brain_needs(mock_llm):
     decide_next_action(
         "Find a movie",
         "A browser with the Google page.",
-        ["Navigated to google."],
+        ["Clicked at (842, 402)."],
         ["The score is 91."],
         "click failed: not found",
     )
@@ -53,7 +53,7 @@ def test_decide_next_action_sends_everything_the_brain_needs(mock_llm):
     message = _human_message(mock_llm)
     assert "Find a movie" in message
     assert "A browser with the Google page." in message
-    assert "1. Navigated to google." in message
+    assert "1. Clicked at (842, 402)." in message
     assert "1. The score is 91." in message
     assert "click failed: not found" in message
 

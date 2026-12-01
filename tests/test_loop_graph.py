@@ -234,9 +234,9 @@ def test_verify_step_accepts_a_screen_that_reacted(_stable, _fraction):
 def test_verify_step_records_an_error_when_nothing_changed(_stable, _fraction):
     """A dead screen is what a lost input looks like, so the error
     must say which step it was for the router and the logs."""
-    new_state = verify_step(_loop_state(StepType.NAVIGATE, target="https://a.com"))
+    new_state = verify_step(_loop_state(StepType.TYPE_TEXT, target="gtx 1060"))
 
-    assert new_state.error == "navigate had no visible effect on the screen."
+    assert new_state.error == "type_text had no visible effect on the screen."
     assert new_state.screenshot_path == "after.png"
 
 
@@ -449,7 +449,9 @@ def test_decide_step_stores_the_decision_and_counts_the_iteration(mock_decide):
     counter that stops a run without progress goes up."""
     state = _decided_state(
         observations=["The score is 91."],
-        history=[ActionResult(step_type=StepType.NAVIGATE, summary="Navigated.")],
+        history=[
+            ActionResult(step_type=StepType.CLICK, summary="Clicked at (842, 402).")
+        ],
     )
 
     new_state = decide_step(state)
@@ -457,7 +459,7 @@ def test_decide_step_stores_the_decision_and_counts_the_iteration(mock_decide):
     mock_decide.assert_called_once_with(
         task="Find the cheapest GTX 1060",
         screen_description="A desktop.",
-        history=["Navigated."],
+        history=["Clicked at (842, 402)."],
         observations=["The score is 91."],
         last_error=None,
     )
@@ -698,7 +700,6 @@ def test_record_progress_fails_the_run_when_failures_run_out():
         (DecisionType.FINISH, "finish"),
         (DecisionType.READ_SCREEN, "read"),
         (DecisionType.CLICK, "act"),
-        (DecisionType.NAVIGATE, "act"),
         (DecisionType.TYPE_TEXT, "act"),
         (DecisionType.PRESS_KEY, "act"),
     ],
