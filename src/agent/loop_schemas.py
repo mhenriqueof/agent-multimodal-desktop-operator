@@ -54,6 +54,9 @@ class LoopState(BaseModel):
             iteration. None until the decision node has run.
         iteration: How many decisions the Brain has made so far in this
             run, used to stop a run that makes no progress.
+        decision_counts: How many times each decision (type and target)
+            has been made in this run, used to detect a Brain that
+            repeats itself.
     """
 
     task: str
@@ -68,3 +71,4 @@ class LoopState(BaseModel):
     error: str | None = None
     next_action: NextAction | None = None
     iteration: int = 0
+    decision_counts: dict[str, int] = Field(default_factory=dict)
