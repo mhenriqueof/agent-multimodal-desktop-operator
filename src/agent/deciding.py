@@ -68,6 +68,9 @@ _SYSTEM_PROMPT = (
     "before finishing.\n"
     "- Never repeat an action that just failed in the same way. Try "
     "something different.\n"
+    "- If your previous action was a successful click on a field, the "
+    "field now has focus: do not click it again. Your next action is "
+    "type_text.\n"
     "- In 'reasoning', explain in one sentence why this is the next "
     "action, based on the screen description and what was done."
 )
