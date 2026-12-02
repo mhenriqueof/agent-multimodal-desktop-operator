@@ -110,10 +110,35 @@ def _click(state: ActionState) -> ActionResult:
     )
 
 
-def _type_text(state: ActionState) -> ActionResult:
+def _enter_text(state: ActionState) -> str:
     """
     Types the step's target text into the currently focused window. On a retry,
     the existing text in the field is selected first so it gets replaced.
+
+    Args:
+        state: The action state, whose step target is the text to type.
+
+    Returns:
+        The text that was typed.
+
+    Raises:
+        ActionError: If there is no text to type.
+    """
+    text = state.step.target
+    if not text:
+        raise ActionError(
+            f"A {state.step.step_type.value} step needs text in its target."
+        )
+
+    if state.replace_existing:
+        pyautogui.hotkey("ctrl", "a")
+    _paste_text(text)
+    return text
+
+
+def _type_text(state: ActionState) -> ActionResult:
+    """
+    Types the step's target text into the currently focused window.
 
     Args:
         state: The action state, whose step target is the text to type.
@@ -124,17 +149,31 @@ def _type_text(state: ActionState) -> ActionResult:
     Raises:
         ActionError: If there is no text to type.
     """
-    text = state.step.target
-    if not text:
-        raise ActionError("A type_text step needs text in its target.")
-
-    if state.replace_existing:
-        pyautogui.hotkey("ctrl", "a")
-    _paste_text(text)
-
+    text = _enter_text(state)
     return ActionResult(
         step_type=StepType.TYPE_TEXT,
         summary=f'Typed "{text}".',
+    )
+
+
+def _type_and_submit(state: ActionState) -> ActionResult:
+    """
+    Types the step's target text and presses enter right after.
+
+    Args:
+        state: The action state, whose step target is the text to type.
+
+    Returns:
+        A record of the text that was typed and submitted.
+
+    Raises:
+        ActionError: If there is no text to type.
+    """
+    text = _enter_text(state)
+    pyautogui.press("enter")
+    return ActionResult(
+        step_type=StepType.TYPE_AND_SUBMIT,
+        summary=f'Typed "{text}" and pressed enter.',
     )
 
 
@@ -191,6 +230,8 @@ def perform_action(state: ActionState) -> ActionState:
         result = _click(state)
     elif step_type == StepType.TYPE_TEXT:
         result = _type_text(state)
+    elif step_type == StepType.TYPE_AND_SUBMIT:
+        result = _type_and_submit(state)
     elif step_type == StepType.PRESS_KEY:
         result = _press_key(state)
     else:

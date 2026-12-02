@@ -20,6 +20,7 @@ class StepType(str, Enum):
     """
 
     TYPE_TEXT = "type_text"
+    TYPE_AND_SUBMIT = "type_and_submit"
     CLICK = "click"
     PRESS_KEY = "press_key"
     READ_SCREEN = "read_screen"
@@ -52,6 +53,7 @@ class DecisionType(str, Enum):
     """
 
     TYPE_TEXT = "type_text"
+    TYPE_AND_SUBMIT = "type_and_submit"
     CLICK = "click"
     PRESS_KEY = "press_key"
     READ_SCREEN = "read_screen"

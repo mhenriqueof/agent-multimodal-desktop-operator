@@ -13,6 +13,7 @@ from agent.actions_graph import (
     _configure_input,
     _paste_text,
     _press_key,
+    _type_and_submit,
     _type_text,
     build_graph,
     perform_action,
@@ -319,3 +320,34 @@ def test_perform_action_routes_press_key_steps(_configure, mock_press):
     mock_press.assert_called_once_with("enter")
     assert result_state.result is not None
     assert result_state.result.step_type == StepType.PRESS_KEY
+
+
+def _submit_state(text: str, replace_existing: bool = False) -> ActionState:
+    step = ActionStep(
+        step_type=StepType.TYPE_AND_SUBMIT,
+        description="Search",
+        target=text,
+    )
+    return ActionState(step=step, replace_existing=replace_existing)
+
+
+@patch("agent.actions_graph.pyautogui.press")
+@patch("agent.actions_graph._paste_text")
+def test_type_and_submit_pastes_then_presses_enter(mock_paste, mock_press):
+    """Typing and Enter in one action saves a whole loop iteration."""
+    result = _type_and_submit(_submit_state("Inception director"))
+
+    mock_paste.assert_called_once_with("Inception director")
+    mock_press.assert_called_once_with("enter")
+    assert result.step_type == StepType.TYPE_AND_SUBMIT
+    assert result.summary == 'Typed "Inception director" and pressed enter.'
+
+
+@patch("agent.actions_graph.pyautogui.press")
+@patch("agent.actions_graph._paste_text")
+def test_type_and_submit_requires_text(mock_paste, mock_press):
+    """With nothing to type, Enter must not be sent either."""
+    with pytest.raises(ActionError):
+        _type_and_submit(_submit_state(""))
+
+    mock_press.assert_not_called()
