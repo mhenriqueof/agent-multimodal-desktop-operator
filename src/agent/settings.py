@@ -22,6 +22,7 @@ EYES_SCREEN_DESCRIPTION_QUESTION = (
     "any pop-up, banner or dialog covering the page, and which field "
     "seems to have focus. Do not guess what is not visible."
 )
+EYES_RAW_REPLY_EXCERPT_CHARS = 300
 
 ACTIONS_MOVE_DURATION_SECONDS = 0.3
 ACTIONS_PAUSE_SECONDS = 0.5

@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from agent.settings import (
     EYES_MAX_COMPLETION_TOKENS,
     EYES_MODEL,
+    EYES_RAW_REPLY_EXCERPT_CHARS,
     EYES_REQUEST_TIMEOUT_SECONDS,
     OPENROUTER_BASE_URL,
 )
@@ -40,6 +41,9 @@ _SYSTEM_PROMPT = (
     'screenshot, reply with {"found": false, "x": null, "y": null, '
     '"reasoning": "..."} and explain what you see instead.'
 )
+
+_FOUND_PATTERN = re.compile(r'"?found"?\s*[:=]\s*(true|false)', re.IGNORECASE)
+_COORDINATE_PATTERN = r'(?<![A-Za-z0-9_])"?{axis}"?\s*[:=]\s*(-?\d+(?:\.\d+)?)'
 
 
 class VisionError(Exception):
@@ -168,6 +172,34 @@ def _request_reply(client: OpenAI, data_uri: str, target_description: str) -> st
     return content
 
 
+def _salvage_target(raw_reply: str) -> VisualTarget | None:
+    """
+    Extracts a found element's coordinates from a reply that is not valid JSON.
+
+    Only a reply that says the element was found and has both
+    coordinates inside the 0-1000 scale is accepted, so a guess never
+    becomes a click at wrong coordinates.
+
+    Args:
+        raw_reply: The model's raw text reply.
+
+    Returns:
+        The VisualTarget, or None if the reply cannot be trusted.
+    """
+    found = _FOUND_PATTERN.search(raw_reply)
+    x_match = re.search(_COORDINATE_PATTERN.format(axis="x"), raw_reply)
+    y_match = re.search(_COORDINATE_PATTERN.format(axis="y"), raw_reply)
+    if not (found and x_match and y_match) or found.group(1).lower() != "true":
+        return None
+
+    x, y = round(float(x_match.group(1))), round(float(y_match.group(1)))
+    if not (0 <= x <= 1000 and 0 <= y <= 1000):
+        return None
+    return VisualTarget(
+        found=True, x=x, y=y, reasoning="(recovered from a malformed reply)"
+    )
+
+
 def _parse_target(raw_reply: str) -> VisualTarget:
     """
     Extracts and validates the JSON object in the model's raw reply.
@@ -184,16 +216,21 @@ def _parse_target(raw_reply: str) -> VisualTarget:
 
     Raises:
         VisionError: If no JSON object is found, or it does not match
-            the VisualTarget schema.
+            the VisualTarget schema. The message includes the start of
+            the raw reply, to show how the model broke the format.
     """
+    excerpt = raw_reply[:EYES_RAW_REPLY_EXCERPT_CHARS]
     match = re.search(r"\{.*\}", raw_reply, re.DOTALL)
     if match is None:
-        raise VisionError(f"No JSON object in vision reply: {raw_reply[:200]!r}")
+        raise VisionError(f"No JSON object in vision reply: {excerpt!r}")
 
     try:
         return VisualTarget.model_validate_json(match.group(0))
     except ValidationError as error:
-        raise VisionError(f"Vision reply failed validation: {error}") from error
+        salvaged = _salvage_target(raw_reply)
+        if salvaged is not None:
+            return salvaged
+        raise VisionError(f"Vision reply failed validation: {excerpt!r}") from error
 
 
 def locate_element(state: VisionState) -> VisionState:

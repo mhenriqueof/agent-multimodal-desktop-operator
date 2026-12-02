@@ -196,3 +196,34 @@ def test_parse_target_rejects_reply_without_json():
 def test_parse_target_rejects_wrong_schema():
     with pytest.raises(VisionError):
         _parse_target('{"found": "maybe"}')
+
+
+def test_parse_target_error_shows_the_raw_reply() -> None:
+    """A broken reply must appear in the error, or its shape stays a guess."""
+    with pytest.raises(VisionError, match="y=776"):
+        _parse_target('{"found": true, "x": 108, y=776')
+
+
+def test_parse_target_recovers_unquoted_key() -> None:
+    """The known breakage (y=776) must still give a usable target."""
+    target = _parse_target('{"found": true, "x": 108, y=776}')
+
+    assert (target.found, target.x, target.y) == (True, 108, 776)
+
+
+def test_parse_target_does_not_guess_a_missing_coordinate() -> None:
+    """A missing coordinate must never become a click at a guessed place."""
+    with pytest.raises(VisionError):
+        _parse_target('{"found": true, "x": 108, reasoning=oops}')
+
+
+def test_parse_target_rejects_out_of_range_coordinates() -> None:
+    """Coordinates beyond the 0-1000 scale would land off-screen."""
+    with pytest.raises(VisionError):
+        _parse_target('{"found": true, "x": 5000, y=776}')
+
+
+def test_parse_target_does_not_rescue_a_not_found_reply() -> None:
+    """A reply that says not found must not be turned into a click."""
+    with pytest.raises(VisionError):
+        _parse_target('{"found": false, "x": 10, y=20}')
