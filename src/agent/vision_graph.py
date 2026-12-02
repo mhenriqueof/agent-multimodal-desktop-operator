@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from agent.settings import (
     EYES_MAX_COMPLETION_TOKENS,
     EYES_MODEL,
+    EYES_RAW_REPLY_EXCERPT_CHARS,
     EYES_REQUEST_TIMEOUT_SECONDS,
     OPENROUTER_BASE_URL,
 )
@@ -184,16 +185,18 @@ def _parse_target(raw_reply: str) -> VisualTarget:
 
     Raises:
         VisionError: If no JSON object is found, or it does not match
-            the VisualTarget schema.
+            the VisualTarget schema. The message includes the start of
+            the raw reply, to show how the model broke the format.
     """
+    excerpt = raw_reply[:EYES_RAW_REPLY_EXCERPT_CHARS]
     match = re.search(r"\{.*\}", raw_reply, re.DOTALL)
     if match is None:
-        raise VisionError(f"No JSON object in vision reply: {raw_reply[:200]!r}")
+        raise VisionError(f"No JSON object in vision reply: {excerpt!r}")
 
     try:
         return VisualTarget.model_validate_json(match.group(0))
     except ValidationError as error:
-        raise VisionError(f"Vision reply failed validation: {error}") from error
+        raise VisionError(f"Vision reply failed validation: {excerpt!r}") from error
 
 
 def locate_element(state: VisionState) -> VisionState:

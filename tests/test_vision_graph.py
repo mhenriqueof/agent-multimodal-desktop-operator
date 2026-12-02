@@ -196,3 +196,9 @@ def test_parse_target_rejects_reply_without_json():
 def test_parse_target_rejects_wrong_schema():
     with pytest.raises(VisionError):
         _parse_target('{"found": "maybe"}')
+
+
+def test_parse_target_error_shows_the_raw_reply() -> None:
+    """A broken reply must appear in the error, or its shape stays a guess."""
+    with pytest.raises(VisionError, match="y=776"):
+        _parse_target('{"found": true, "x": 108, y=776}')
