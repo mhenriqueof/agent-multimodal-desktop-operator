@@ -40,7 +40,12 @@ from agent.vision_graph import VisionError
 from agent.vision_schemas import VisionState
 
 _VERIFIED_STEP_TYPES = frozenset(
-    {StepType.CLICK, StepType.TYPE_TEXT, StepType.PRESS_KEY}
+    {
+        StepType.CLICK,
+        StepType.TYPE_TEXT,
+        StepType.TYPE_AND_SUBMIT,
+        StepType.PRESS_KEY,
+    }
 )
 
 logger = logging.getLogger(__name__)
@@ -150,7 +155,7 @@ def _build_action_state(state: LoopState, step: ActionStep) -> ActionState:
     if step.step_type == StepType.CLICK:
         x, y = _locate(state, step)
         return ActionState(step=step, x=x, y=y)
-    if step.step_type == StepType.TYPE_TEXT:
+    if step.step_type in (StepType.TYPE_TEXT, StepType.TYPE_AND_SUBMIT):
         return ActionState(step=step, replace_existing=state.retries > 0)
     return ActionState(step=step)
 
@@ -360,8 +365,8 @@ def verify_step(state: LoopState) -> LoopState:
 
     Waits until the screen is stable, then compares it with the screenshot
     taken before the action. Only the steps that send input (click, type_text,
-    press_key) are verified. If the action already failed, or the step type
-    sends no input, the state is returned as it is.
+    type_and_submit and press_key) are verified. If the action already failed,
+    or the step type sends no input, the state is returned as it is.
 
     This only detects whether the screen reacted at all, not whether it
     reacted correctly. A page that never settles (constant animation) is
