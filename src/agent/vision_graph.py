@@ -42,6 +42,9 @@ _SYSTEM_PROMPT = (
     '"reasoning": "..."} and explain what you see instead.'
 )
 
+_FOUND_PATTERN = re.compile(r'"?found"?\s*[:=]\s*(true|false)', re.IGNORECASE)
+_COORDINATE_PATTERN = r'(?<![A-Za-z0-9_])"?{axis}"?\s*[:=]\s*(-?\d+(?:\.\d+)?)'
+
 
 class VisionError(Exception):
     """Raised when the vision model call fails or returns no usable reply."""
@@ -169,6 +172,34 @@ def _request_reply(client: OpenAI, data_uri: str, target_description: str) -> st
     return content
 
 
+def _salvage_target(raw_reply: str) -> VisualTarget | None:
+    """
+    Extracts a found element's coordinates from a reply that is not valid JSON.
+
+    Only a reply that says the element was found and has both
+    coordinates inside the 0-1000 scale is accepted, so a guess never
+    becomes a click at wrong coordinates.
+
+    Args:
+        raw_reply: The model's raw text reply.
+
+    Returns:
+        The VisualTarget, or None if the reply cannot be trusted.
+    """
+    found = _FOUND_PATTERN.search(raw_reply)
+    x_match = re.search(_COORDINATE_PATTERN.format(axis="x"), raw_reply)
+    y_match = re.search(_COORDINATE_PATTERN.format(axis="y"), raw_reply)
+    if not (found and x_match and y_match) or found.group(1).lower() != "true":
+        return None
+
+    x, y = round(float(x_match.group(1))), round(float(y_match.group(1)))
+    if not (0 <= x <= 1000 and 0 <= y <= 1000):
+        return None
+    return VisualTarget(
+        found=True, x=x, y=y, reasoning="(recovered from a malformed reply)"
+    )
+
+
 def _parse_target(raw_reply: str) -> VisualTarget:
     """
     Extracts and validates the JSON object in the model's raw reply.
@@ -196,6 +227,9 @@ def _parse_target(raw_reply: str) -> VisualTarget:
     try:
         return VisualTarget.model_validate_json(match.group(0))
     except ValidationError as error:
+        salvaged = _salvage_target(raw_reply)
+        if salvaged is not None:
+            return salvaged
         raise VisionError(f"Vision reply failed validation: {excerpt!r}") from error
 
 
