@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pytest
 from pydantic import SecretStr
 
-from agent.answering import AnswerError, _get_llm, compose_answer_text
+from agent.brain.answering import AnswerError, _get_llm, compose_answer_text
 from agent.settings import BRAIN_MODEL
 
 
@@ -15,7 +15,7 @@ def _llm_reply(content) -> SimpleNamespace:
     return SimpleNamespace(content=content)
 
 
-@patch("agent.answering._get_llm")
+@patch("agent.brain.answering._get_llm")
 def test_compose_answer_text_returns_the_stripped_reply(mock_llm):
     """The model's text is returned without surrounding whitespace,
     ready to be spoken."""
@@ -26,7 +26,7 @@ def test_compose_answer_text_returns_the_stripped_reply(mock_llm):
     assert answer == "The price is $79.97."
 
 
-@patch("agent.answering._get_llm")
+@patch("agent.brain.answering._get_llm")
 def test_compose_answer_text_sends_the_task_and_numbered_readings(mock_llm):
     """The model must receive the task and every reading in order,
     since it can only use what it is given."""
@@ -41,7 +41,7 @@ def test_compose_answer_text_sends_the_task_and_numbered_readings(mock_llm):
     assert "2. second reading" in human_text
 
 
-@patch("agent.answering._get_llm")
+@patch("agent.brain.answering._get_llm")
 def test_compose_answer_text_says_so_when_nothing_was_read(mock_llm):
     """With no readings, the model must be told that explicitly, so it
     says it found nothing instead of inventing an answer."""
@@ -54,7 +54,7 @@ def test_compose_answer_text_says_so_when_nothing_was_read(mock_llm):
 
 
 @pytest.mark.parametrize("content", ["", "   ", ["not", "text"]])
-@patch("agent.answering._get_llm")
+@patch("agent.brain.answering._get_llm")
 def test_compose_answer_text_rejects_unusable_replies(mock_llm, content):
     """An empty or non-text reply is useless to speak, so it must
     fail loudly and let the loop treat it as a failed attempt."""
@@ -73,7 +73,7 @@ def test_get_llm_requires_the_api_key(monkeypatch):
         _get_llm()
 
 
-@patch("agent.answering.ChatGroq")
+@patch("agent.brain.answering.ChatGroq")
 def test_get_llm_uses_the_brain_model_without_randomness(mock_chat, monkeypatch):
     """The answer must come from the Brain's model with temperature 0,
     so the same readings give the same answer."""

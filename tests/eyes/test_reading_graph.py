@@ -6,9 +6,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 from openai import OpenAIError
 
-from agent.reading_graph import _request_answer, build_graph, read_screen_text
-from agent.reading_schemas import ReadingState
-from agent.vision_graph import VisionError
+from agent.eyes.reading_graph import _request_answer, build_graph, read_screen_text
+from agent.eyes.reading_schemas import ReadingState
+from agent.eyes.vision_graph import VisionError
 
 
 def _reply(content: str | None, finish_reason: str = "stop") -> SimpleNamespace:
@@ -64,9 +64,9 @@ def test_request_answer_rejects_empty_replies(content):
         _request_answer(client, "data:uri", "the price")
 
 
-@patch("agent.reading_graph._request_answer", return_value="$24.59")
-@patch("agent.reading_graph._get_client")
-@patch("agent.reading_graph._image_to_data_uri", return_value="data:uri")
+@patch("agent.eyes.reading_graph._request_answer", return_value="$24.59")
+@patch("agent.eyes.reading_graph._get_client")
+@patch("agent.eyes.reading_graph._image_to_data_uri", return_value="data:uri")
 def test_read_screen_text_populates_answer_and_preserves_input(
     _uri, mock_client, mock_request
 ):
@@ -84,9 +84,9 @@ def test_read_screen_text_populates_answer_and_preserves_input(
     assert result.question == "the price"
 
 
-@patch("agent.reading_graph._request_answer", return_value="$24.59")
-@patch("agent.reading_graph._get_client")
-@patch("agent.reading_graph._image_to_data_uri", return_value="data:uri")
+@patch("agent.eyes.reading_graph._request_answer", return_value="$24.59")
+@patch("agent.eyes.reading_graph._get_client")
+@patch("agent.eyes.reading_graph._image_to_data_uri", return_value="data:uri")
 def test_build_graph_runs_end_to_end(_uri, _client, _request):
     """The compiled graph should accept a state and return the
     answer."""

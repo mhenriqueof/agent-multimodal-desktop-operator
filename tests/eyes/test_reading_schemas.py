@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from agent.reading_schemas import ReadingState
+from agent.eyes.reading_schemas import ReadingState
 
 
 def test_reading_state_holds_image_and_question():

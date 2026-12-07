@@ -4,8 +4,8 @@ import logging
 
 import pytest
 
-from agent.loop_graph import _format_iteration_log, record_progress
-from agent.loop_schemas import LoopState, LoopStatus
+from agent.loop.loop_graph import _format_iteration_log, record_progress
+from agent.loop.loop_schemas import LoopState, LoopStatus
 from agent.planning_schemas import DecisionType, NextAction
 from agent.settings import LOOP_LOG_DESCRIPTION_CHARS
 
@@ -73,7 +73,7 @@ def test_record_progress_logs_the_iteration(
     """Every iteration must reach the log, or a run cannot be understood later."""
     state = LoopState(task="t", iteration=2, next_action=_action())
 
-    with caplog.at_level(logging.INFO, logger="agent.loop_graph"):
+    with caplog.at_level(logging.INFO, logger="agent.loop.loop_graph"):
         record_progress(state)
 
     assert '[iter 02] click -> "the search box"' in caplog.text
@@ -87,7 +87,7 @@ def test_record_progress_logs_even_when_run_is_finished(
         task="t", iteration=5, status=LoopStatus.DONE, next_action=_action()
     )
 
-    with caplog.at_level(logging.INFO, logger="agent.loop_graph"):
+    with caplog.at_level(logging.INFO, logger="agent.loop.loop_graph"):
         record_progress(state)
 
     assert "[iter 05]" in caplog.text

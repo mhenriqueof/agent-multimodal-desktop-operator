@@ -10,14 +10,17 @@ import logging
 
 from langgraph.graph import END, StateGraph
 
-from agent import actions_graph, reading_graph, vision_graph
-from agent.actions_graph import ActionError
-from agent.actions_schemas import ActionResult, ActionState
-from agent.answering import AnswerError, compose_answer_text
-from agent.deciding import DecisionError, decide_next_action
-from agent.loop_schemas import LoopState, LoopStatus
+from agent.brain.answering import AnswerError, compose_answer_text
+from agent.brain.deciding import DecisionError, decide_next_action
+from agent.eyes import reading_graph, vision_graph
+from agent.eyes.reading_schemas import ReadingState
+from agent.eyes.vision_graph import VisionError
+from agent.eyes.vision_schemas import VisionState
+from agent.hands import actions_graph
+from agent.hands.actions_graph import ActionError
+from agent.hands.actions_schemas import ActionResult, ActionState
+from agent.loop.loop_schemas import LoopState, LoopStatus
 from agent.planning_schemas import ActionStep, DecisionType, NextAction, StepType
-from agent.reading_schemas import ReadingState
 from agent.screen import (
     capture_screenshot,
     clear_screenshots,
@@ -36,8 +39,6 @@ from agent.settings import (
     LOOP_REPEAT_WARNING_COUNT,
 )
 from agent.speech import say
-from agent.vision_graph import VisionError
-from agent.vision_schemas import VisionState
 
 _VERIFIED_STEP_TYPES = frozenset(
     {

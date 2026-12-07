@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from agent.actions_schemas import ActionResult, ActionState
+from agent.hands.actions_schemas import ActionResult, ActionState
 from agent.planning_schemas import ActionStep, StepType
 
 

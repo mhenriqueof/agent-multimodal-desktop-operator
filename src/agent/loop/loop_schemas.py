@@ -10,7 +10,7 @@ from enum import Enum
 
 from pydantic import BaseModel, Field
 
-from agent.actions_schemas import ActionResult
+from agent.hands.actions_schemas import ActionResult
 from agent.planning_schemas import NextAction
 
 

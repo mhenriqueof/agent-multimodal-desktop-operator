@@ -9,9 +9,9 @@ the answer as plain text.
 from langgraph.graph import END, StateGraph
 from openai import OpenAI, OpenAIError
 
-from agent.reading_schemas import ReadingState
+from agent.eyes.reading_schemas import ReadingState
+from agent.eyes.vision_graph import VisionError, _get_client, _image_to_data_uri
 from agent.settings import EYES_MAX_COMPLETION_TOKENS, EYES_MODEL
-from agent.vision_graph import VisionError, _get_client, _image_to_data_uri
 
 _SYSTEM_PROMPT = (
     "You are the reading module of a desktop automation agent. Given a "

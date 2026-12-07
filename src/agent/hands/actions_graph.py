@@ -11,7 +11,7 @@ import pyautogui
 import pyperclip
 from langgraph.graph import END, StateGraph
 
-from agent.actions_schemas import ActionResult, ActionState
+from agent.hands.actions_schemas import ActionResult, ActionState
 from agent.planning_schemas import StepType
 from agent.settings import (
     ACTIONS_ALLOWED_KEYS,

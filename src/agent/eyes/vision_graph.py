@@ -15,6 +15,7 @@ from openai import OpenAI, OpenAIError
 from PIL import Image
 from pydantic import ValidationError
 
+from agent.eyes.vision_schemas import VisionState, VisualTarget
 from agent.settings import (
     EYES_MAX_COMPLETION_TOKENS,
     EYES_MODEL,
@@ -22,7 +23,6 @@ from agent.settings import (
     EYES_REQUEST_TIMEOUT_SECONDS,
     OPENROUTER_BASE_URL,
 )
-from agent.vision_schemas import VisionState, VisualTarget
 
 load_dotenv()
 

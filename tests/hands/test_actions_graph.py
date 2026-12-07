@@ -6,7 +6,7 @@ import pyautogui
 import pyperclip
 import pytest
 
-from agent.actions_graph import (
+from agent.hands.actions_graph import (
     ActionError,
     _check_in_bounds,
     _click,
@@ -18,7 +18,7 @@ from agent.actions_graph import (
     build_graph,
     perform_action,
 )
-from agent.actions_schemas import ActionState
+from agent.hands.actions_schemas import ActionState
 from agent.planning_schemas import ActionStep, StepType
 from agent.settings import ACTIONS_MOVE_DURATION_SECONDS, ACTIONS_PAUSE_SECONDS
 
@@ -60,7 +60,7 @@ def test_configure_input_enables_failsafe_and_pause(monkeypatch):
     assert pyautogui.PAUSE == ACTIONS_PAUSE_SECONDS
 
 
-@patch("agent.actions_graph.pyautogui.size", return_value=(1920, 1080))
+@patch("agent.hands.actions_graph.pyautogui.size", return_value=(1920, 1080))
 def test_check_in_bounds_accepts_coordinates_inside_the_screen(_size):
     """The first and last pixel of the screen are valid targets."""
     _check_in_bounds(0, 0)
@@ -68,17 +68,17 @@ def test_check_in_bounds_accepts_coordinates_inside_the_screen(_size):
 
 
 @pytest.mark.parametrize("x, y", [(1920, 500), (500, 1080), (-1, 500), (500, -1)])
-@patch("agent.actions_graph.pyautogui.size", return_value=(1920, 1080))
+@patch("agent.hands.actions_graph.pyautogui.size", return_value=(1920, 1080))
 def test_check_in_bounds_rejects_coordinates_outside_the_screen(_size, x, y):
     """Pixels count from 0, so 1920 and 1080 are already off-screen."""
     with pytest.raises(ActionError):
         _check_in_bounds(x, y)
 
 
-@patch("agent.actions_graph.time.sleep")
-@patch("agent.actions_graph.pyautogui.hotkey")
-@patch("agent.actions_graph.pyperclip.copy")
-@patch("agent.actions_graph.pyperclip.paste", return_value="banana")
+@patch("agent.hands.actions_graph.time.sleep")
+@patch("agent.hands.actions_graph.pyautogui.hotkey")
+@patch("agent.hands.actions_graph.pyperclip.copy")
+@patch("agent.hands.actions_graph.pyperclip.paste", return_value="banana")
 def test_paste_text_pastes_and_restores_the_clipboard(
     _paste, mock_copy, mock_hotkey, _sleep
 ):
@@ -90,13 +90,13 @@ def test_paste_text_pastes_and_restores_the_clipboard(
     assert mock_copy.call_args_list == [call("ção"), call("banana")]
 
 
-@patch("agent.actions_graph.time.sleep")
+@patch("agent.hands.actions_graph.time.sleep")
 @patch(
-    "agent.actions_graph.pyautogui.hotkey",
+    "agent.hands.actions_graph.pyautogui.hotkey",
     side_effect=RuntimeError("boom"),
 )
-@patch("agent.actions_graph.pyperclip.copy")
-@patch("agent.actions_graph.pyperclip.paste", return_value="banana")
+@patch("agent.hands.actions_graph.pyperclip.copy")
+@patch("agent.hands.actions_graph.pyperclip.paste", return_value="banana")
 def test_paste_text_restores_the_clipboard_when_pasting_fails(
     _paste, mock_copy, _hotkey, _sleep
 ):
@@ -108,7 +108,7 @@ def test_paste_text_restores_the_clipboard_when_pasting_fails(
 
 
 @patch(
-    "agent.actions_graph.pyperclip.paste",
+    "agent.hands.actions_graph.pyperclip.paste",
     side_effect=pyperclip.PyperclipException("no clipboard"),
 )
 def test_paste_text_wraps_clipboard_errors(_paste):
@@ -118,9 +118,9 @@ def test_paste_text_wraps_clipboard_errors(_paste):
         _paste_text("hello")
 
 
-@patch("agent.actions_graph.pyautogui.click")
-@patch("agent.actions_graph.pyautogui.moveTo")
-@patch("agent.actions_graph.pyautogui.size", return_value=(1920, 1080))
+@patch("agent.hands.actions_graph.pyautogui.click")
+@patch("agent.hands.actions_graph.pyautogui.moveTo")
+@patch("agent.hands.actions_graph.pyautogui.size", return_value=(1920, 1080))
 def test_click_moves_then_clicks_and_records_it(_size, mock_move, mock_click):
     """A click glides to the coordinates, clicks once, and reports
     exactly what was sent."""
@@ -134,7 +134,7 @@ def test_click_moves_then_clicks_and_records_it(_size, mock_move, mock_click):
     )
 
 
-@patch("agent.actions_graph.pyautogui.click")
+@patch("agent.hands.actions_graph.pyautogui.click")
 def test_click_requires_coordinates(mock_click):
     """Without coordinates there is nowhere to click, and nothing
     must be clicked blindly."""
@@ -144,9 +144,9 @@ def test_click_requires_coordinates(mock_click):
     mock_click.assert_not_called()
 
 
-@patch("agent.actions_graph.pyautogui.click")
-@patch("agent.actions_graph.pyautogui.moveTo")
-@patch("agent.actions_graph.pyautogui.size", return_value=(1920, 1080))
+@patch("agent.hands.actions_graph.pyautogui.click")
+@patch("agent.hands.actions_graph.pyautogui.moveTo")
+@patch("agent.hands.actions_graph.pyautogui.size", return_value=(1920, 1080))
 def test_click_refuses_off_screen_coordinates(_size, mock_move, mock_click):
     """Off-screen coordinates must be rejected before the mouse moves."""
     with pytest.raises(ActionError):
@@ -156,7 +156,7 @@ def test_click_refuses_off_screen_coordinates(_size, mock_move, mock_click):
     mock_click.assert_not_called()
 
 
-@patch("agent.actions_graph._paste_text")
+@patch("agent.hands.actions_graph._paste_text")
 def test_type_text_pastes_the_target_and_records_it(mock_paste):
     """The step's target is the text to type."""
     result = _type_text(_type_state("GTX 1060"))
@@ -166,7 +166,7 @@ def test_type_text_pastes_the_target_and_records_it(mock_paste):
     assert result.summary == 'Typed "GTX 1060".'
 
 
-@patch("agent.actions_graph._paste_text")
+@patch("agent.hands.actions_graph._paste_text")
 def test_type_text_requires_text(mock_paste):
     """An empty target means there is nothing to type."""
     with pytest.raises(ActionError):
@@ -175,8 +175,8 @@ def test_type_text_requires_text(mock_paste):
     mock_paste.assert_not_called()
 
 
-@patch("agent.actions_graph._paste_text")
-@patch("agent.actions_graph.pyautogui.hotkey")
+@patch("agent.hands.actions_graph._paste_text")
+@patch("agent.hands.actions_graph.pyautogui.hotkey")
 def test_type_text_selects_all_before_pasting_when_replacing(mock_hotkey, mock_paste):
     """On a retry the old text must be selected first, so the paste
     replaces it instead of duplicating it. The order matters."""
@@ -192,8 +192,8 @@ def test_type_text_selects_all_before_pasting_when_replacing(mock_hotkey, mock_p
     ]
 
 
-@patch("agent.actions_graph._paste_text")
-@patch("agent.actions_graph.pyautogui.hotkey")
+@patch("agent.hands.actions_graph._paste_text")
+@patch("agent.hands.actions_graph.pyautogui.hotkey")
 def test_type_text_does_not_select_all_by_default(mock_hotkey, _paste):
     """The first attempt must only add text. Selecting everything
     there could wipe out what the user already typed."""
@@ -202,10 +202,10 @@ def test_type_text_does_not_select_all_by_default(mock_hotkey, _paste):
     mock_hotkey.assert_not_called()
 
 
-@patch("agent.actions_graph.pyautogui.click")
-@patch("agent.actions_graph.pyautogui.moveTo")
-@patch("agent.actions_graph.pyautogui.size", return_value=(1920, 1080))
-@patch("agent.actions_graph._configure_input")
+@patch("agent.hands.actions_graph.pyautogui.click")
+@patch("agent.hands.actions_graph.pyautogui.moveTo")
+@patch("agent.hands.actions_graph.pyautogui.size", return_value=(1920, 1080))
+@patch("agent.hands.actions_graph._configure_input")
 def test_perform_action_populates_result_and_preserves_input(
     _configure, _size, _move, _click_call
 ):
@@ -223,9 +223,9 @@ def test_perform_action_populates_result_and_preserves_input(
     assert (result_state.x, result_state.y) == (842, 402)
 
 
-@patch("agent.actions_graph._paste_text")
-@patch("agent.actions_graph.pyautogui.hotkey")
-@patch("agent.actions_graph._configure_input")
+@patch("agent.hands.actions_graph._paste_text")
+@patch("agent.hands.actions_graph.pyautogui.hotkey")
+@patch("agent.hands.actions_graph._configure_input")
 def test_perform_action_preserves_replace_existing(_configure, _hotkey, _paste):
     """The Node builds a new state, so the flag must be copied into it
     or it would silently reset to False."""
@@ -235,7 +235,7 @@ def test_perform_action_preserves_replace_existing(_configure, _hotkey, _paste):
 
 
 @pytest.mark.parametrize("step_type", [StepType.READ_SCREEN, StepType.SPEAK])
-@patch("agent.actions_graph._configure_input")
+@patch("agent.hands.actions_graph._configure_input")
 def test_perform_action_rejects_unsupported_step_types(_configure, step_type):
     """Step types the Hands don't handle must fail loudly, not be
     silently ignored."""
@@ -246,10 +246,10 @@ def test_perform_action_rejects_unsupported_step_types(_configure, step_type):
 
 
 @patch(
-    "agent.actions_graph._click",
+    "agent.hands.actions_graph._click",
     side_effect=pyautogui.FailSafeException(),
 )
-@patch("agent.actions_graph._configure_input")
+@patch("agent.hands.actions_graph._configure_input")
 def test_perform_action_lets_the_failsafe_pass_through(_configure, _click_call):
     """The emergency brake must stop the whole run, not be wrapped
     into an error the agent might retry."""
@@ -257,10 +257,10 @@ def test_perform_action_lets_the_failsafe_pass_through(_configure, _click_call):
         perform_action(_click_state())
 
 
-@patch("agent.actions_graph.pyautogui.click")
-@patch("agent.actions_graph.pyautogui.moveTo")
-@patch("agent.actions_graph.pyautogui.size", return_value=(1920, 1080))
-@patch("agent.actions_graph._configure_input")
+@patch("agent.hands.actions_graph.pyautogui.click")
+@patch("agent.hands.actions_graph.pyautogui.moveTo")
+@patch("agent.hands.actions_graph.pyautogui.size", return_value=(1920, 1080))
+@patch("agent.hands.actions_graph._configure_input")
 def test_build_graph_runs_end_to_end(_configure, _size, _move, _click_call):
     """The compiled graph should accept a state and return the
     recorded action."""
@@ -270,7 +270,7 @@ def test_build_graph_runs_end_to_end(_configure, _size, _move, _click_call):
     assert output["result"].step_type == StepType.CLICK
 
 
-@patch("agent.actions_graph.pyautogui.press")
+@patch("agent.hands.actions_graph.pyautogui.press")
 def test_press_key_presses_the_key_and_records_it(mock_press):
     """The step's target is the key to press, and the record says
     exactly what was sent."""
@@ -281,7 +281,7 @@ def test_press_key_presses_the_key_and_records_it(mock_press):
     assert result.summary == "Pressed enter."
 
 
-@patch("agent.actions_graph.pyautogui.press")
+@patch("agent.hands.actions_graph.pyautogui.press")
 def test_press_key_ignores_case_and_surrounding_spaces(mock_press):
     """The key name comes from an LLM, so ' Enter ' must still work."""
     _press_key(_press_state(" Enter "))
@@ -289,7 +289,7 @@ def test_press_key_ignores_case_and_surrounding_spaces(mock_press):
     mock_press.assert_called_once_with("enter")
 
 
-@patch("agent.actions_graph.pyautogui.press")
+@patch("agent.hands.actions_graph.pyautogui.press")
 def test_press_key_requires_a_key(mock_press):
     """An empty target means there is nothing to press, and no key
     must be sent blindly."""
@@ -300,7 +300,7 @@ def test_press_key_requires_a_key(mock_press):
 
 
 @pytest.mark.parametrize("key", ["win", "delete"])
-@patch("agent.actions_graph.pyautogui.press")
+@patch("agent.hands.actions_graph.pyautogui.press")
 def test_press_key_refuses_keys_outside_the_allowlist(mock_press, key):
     """A faulty plan must not be able to press keys that can do
     damage, so anything outside the allowlist is rejected."""
@@ -310,8 +310,8 @@ def test_press_key_refuses_keys_outside_the_allowlist(mock_press, key):
     mock_press.assert_not_called()
 
 
-@patch("agent.actions_graph.pyautogui.press")
-@patch("agent.actions_graph._configure_input")
+@patch("agent.hands.actions_graph.pyautogui.press")
+@patch("agent.hands.actions_graph._configure_input")
 def test_perform_action_routes_press_key_steps(_configure, mock_press):
     """The Node must hand press_key steps to the key handler instead
     of rejecting them as unsupported."""
@@ -331,8 +331,8 @@ def _submit_state(text: str, replace_existing: bool = False) -> ActionState:
     return ActionState(step=step, replace_existing=replace_existing)
 
 
-@patch("agent.actions_graph.pyautogui.press")
-@patch("agent.actions_graph._paste_text")
+@patch("agent.hands.actions_graph.pyautogui.press")
+@patch("agent.hands.actions_graph._paste_text")
 def test_type_and_submit_pastes_then_presses_enter(mock_paste, mock_press):
     """Typing and Enter in one action saves a whole loop iteration."""
     result = _type_and_submit(_submit_state("Inception director"))
@@ -343,8 +343,8 @@ def test_type_and_submit_pastes_then_presses_enter(mock_paste, mock_press):
     assert result.summary == 'Typed "Inception director" and pressed enter.'
 
 
-@patch("agent.actions_graph.pyautogui.press")
-@patch("agent.actions_graph._paste_text")
+@patch("agent.hands.actions_graph.pyautogui.press")
+@patch("agent.hands.actions_graph._paste_text")
 def test_type_and_submit_requires_text(mock_paste, mock_press):
     """With nothing to type, Enter must not be sent either."""
     with pytest.raises(ActionError):
