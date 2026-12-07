@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from openai import OpenAIError
 
-from agent.vision_graph import (
+from agent.eyes.vision_graph import (
     VisionError,
     _get_client,
     _image_to_data_uri,
@@ -16,7 +16,7 @@ from agent.vision_graph import (
     build_graph,
     locate_element,
 )
-from agent.vision_schemas import VisionState
+from agent.eyes.vision_schemas import VisionState
 
 SCREENSHOT = "tests/fixtures/sample_screenshot_amazon_homepage.png"
 
@@ -56,8 +56,8 @@ def test_image_to_data_uri_detects_format_from_content():
     assert data_uri.startswith("data:image/png;base64,")
 
 
-@patch("agent.vision_graph._request_reply")
-@patch("agent.vision_graph._get_client")
+@patch("agent.eyes.vision_graph._request_reply")
+@patch("agent.eyes.vision_graph._get_client")
 def test_locate_element_converts_found_coordinates_to_pixels(_client, mock_reply):
     """When found, the Node must convert the model's normalized
     coordinates into pixels before returning them."""
@@ -75,8 +75,8 @@ def test_locate_element_converts_found_coordinates_to_pixels(_client, mock_reply
     assert result_state.result.y == 540
 
 
-@patch("agent.vision_graph._request_reply")
-@patch("agent.vision_graph._get_client")
+@patch("agent.eyes.vision_graph._request_reply")
+@patch("agent.eyes.vision_graph._get_client")
 def test_locate_element_skips_conversion_when_not_found(_client, mock_reply):
     """A not-found result has no coordinates, so conversion must be
     skipped instead of crashing on None."""
@@ -94,8 +94,8 @@ def test_locate_element_skips_conversion_when_not_found(_client, mock_reply):
     assert result_state.result.y is None
 
 
-@patch("agent.vision_graph._request_reply")
-@patch("agent.vision_graph._get_client")
+@patch("agent.eyes.vision_graph._request_reply")
+@patch("agent.eyes.vision_graph._get_client")
 def test_locate_element_preserves_input_fields(_client, mock_reply):
     """The Node should return the original image path and description
     untouched, adding only the result."""
@@ -111,8 +111,8 @@ def test_locate_element_preserves_input_fields(_client, mock_reply):
     assert result_state.target_description == "the cart icon"
 
 
-@patch("agent.vision_graph._request_reply")
-@patch("agent.vision_graph._get_client")
+@patch("agent.eyes.vision_graph._request_reply")
+@patch("agent.eyes.vision_graph._get_client")
 def test_build_graph_runs_end_to_end(_client, mock_reply):
     """The compiled graph should accept a plain dict and return the
     located result."""

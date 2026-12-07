@@ -5,10 +5,12 @@ from unittest.mock import patch
 
 import pytest
 
-from agent.actions_schemas import ActionResult
-from agent.deciding import DecisionError
-from agent.loop_graph import run_loop
-from agent.loop_schemas import LoopStatus
+from agent.brain.deciding import DecisionError
+from agent.eyes.vision_graph import VisionError
+from agent.eyes.vision_schemas import VisualTarget
+from agent.hands.actions_schemas import ActionResult
+from agent.loop.loop_graph import run_loop
+from agent.loop.loop_schemas import LoopStatus
 from agent.planning_schemas import DecisionType, NextAction, StepType
 from agent.settings import (
     LOOP_MAX_ITERATIONS,
@@ -16,8 +18,6 @@ from agent.settings import (
     LOOP_RECURSION_LIMIT,
     LOOP_REPEAT_FAIL_COUNT,
 )
-from agent.vision_graph import VisionError
-from agent.vision_schemas import VisualTarget
 
 _TARGETS = {
     DecisionType.CLICK: "the search box in the middle of the page",
@@ -47,21 +47,25 @@ def world():
     """Mocks everything outside the loop: the Brain, the Eyes, the Hands,
     the screen and the speech. By default every action reacts on screen."""
     with (
-        patch("agent.loop_graph.clear_screenshots"),
-        patch("agent.loop_graph.decide_next_action") as decide,
+        patch("agent.loop.loop_graph.clear_screenshots"),
+        patch("agent.loop.loop_graph.decide_next_action") as decide,
         patch(
-            "agent.loop_graph._describe_screen", return_value="A desktop."
+            "agent.loop.loop_graph._describe_screen", return_value="A desktop."
         ) as describe,
-        patch("agent.loop_graph.vision_graph.build_graph") as vision,
-        patch("agent.loop_graph.actions_graph.build_graph") as actions,
-        patch("agent.loop_graph.reading_graph.build_graph") as reading,
-        patch("agent.loop_graph.capture_screenshot", return_value="before.png"),
-        patch("agent.loop_graph.wait_until_stable", return_value=("after.png", True)),
-        patch("agent.loop_graph.screen_change_fraction", return_value=0.5) as change,
+        patch("agent.loop.loop_graph.vision_graph.build_graph") as vision,
+        patch("agent.loop.loop_graph.actions_graph.build_graph") as actions,
+        patch("agent.loop.loop_graph.reading_graph.build_graph") as reading,
+        patch("agent.loop.loop_graph.capture_screenshot", return_value="before.png"),
         patch(
-            "agent.loop_graph.compose_answer_text", return_value="It costs $79.97."
+            "agent.loop.loop_graph.wait_until_stable", return_value=("after.png", True)
+        ),
+        patch(
+            "agent.loop.loop_graph.screen_change_fraction", return_value=0.5
+        ) as change,
+        patch(
+            "agent.loop.loop_graph.compose_answer_text", return_value="It costs $79.97."
         ) as compose,
-        patch("agent.loop_graph.say") as say,
+        patch("agent.loop.loop_graph.say") as say,
     ):
         vision.return_value.invoke.return_value = {
             "result": VisualTarget(found=True, x=842, y=402, reasoning="Seen it.")
@@ -222,8 +226,8 @@ def test_run_loop_recovers_from_a_failed_decision(world):
     assert state.iteration == 1
 
 
-@patch("agent.loop_graph.clear_screenshots")
-@patch("agent.loop_graph.build_graph")
+@patch("agent.loop.loop_graph.clear_screenshots")
+@patch("agent.loop.loop_graph.build_graph")
 def test_run_loop_sets_the_recursion_limit(mock_build, _mock_clear):
     """The loop runs several nodes per iteration, so the safety limit
     must be set explicitly instead of relying on a version-dependent
@@ -242,7 +246,7 @@ def test_run_loop_clears_old_screenshots_before_starting(world):
     from a past run could be mistaken for the current one."""
     world.decide.side_effect = [_decision(DecisionType.FINISH)]
 
-    with patch("agent.loop_graph.clear_screenshots") as clear:
+    with patch("agent.loop.loop_graph.clear_screenshots") as clear:
         run_loop("Find the cheapest GTX 1060")
 
     clear.assert_called_once_with()

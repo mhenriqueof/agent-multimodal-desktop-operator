@@ -6,7 +6,7 @@ import httpx
 import pytest
 from groq import AuthenticationError, BadRequestError
 
-from agent.deciding import DecisionError, _build_context, decide_next_action
+from agent.brain.deciding import DecisionError, _build_context, decide_next_action
 from agent.planning_schemas import DecisionType, NextAction
 
 
@@ -24,7 +24,7 @@ def _human_message(mock_llm) -> str:
     return messages[1][1]
 
 
-@patch("agent.deciding._get_llm")
+@patch("agent.brain.deciding._get_llm")
 def test_decide_next_action_returns_the_brains_decision(mock_llm):
     """The caller gets the validated action exactly as the Brain
     chose it, with nothing added or changed on the way."""
@@ -35,7 +35,7 @@ def test_decide_next_action_returns_the_brains_decision(mock_llm):
     assert action == _action()
 
 
-@patch("agent.deciding._get_llm")
+@patch("agent.brain.deciding._get_llm")
 def test_decide_next_action_sends_everything_the_brain_needs(mock_llm):
     """The Brain decides only from what it is told, so the task, the
     screen, the history, the readings and the last error must all
@@ -58,7 +58,7 @@ def test_decide_next_action_sends_everything_the_brain_needs(mock_llm):
     assert "click failed: not found" in message
 
 
-@patch("agent.deciding._get_llm")
+@patch("agent.brain.deciding._get_llm")
 def test_decide_next_action_marks_empty_history_and_no_error(mock_llm):
     """At the start there is no history and no error. The Brain must
     be told so, instead of seeing empty sections or a made-up error."""
@@ -72,7 +72,7 @@ def test_decide_next_action_marks_empty_history_and_no_error(mock_llm):
     assert "failed" not in message
 
 
-@patch("agent.deciding._get_llm")
+@patch("agent.brain.deciding._get_llm")
 def test_decide_next_action_rejects_an_unusable_reply(mock_llm):
     """Structured output can come back empty. That must be a clear
     error, not a None that breaks the loop later."""
@@ -100,7 +100,7 @@ def _groq_error(error_class: type, status_code: int):
 def test_decide_turns_a_rejected_reply_into_a_decision_error() -> None:
     """A Brain that answers in plain text must be recorded as a failed
     attempt and retried, not crash the whole run."""
-    with patch("agent.deciding._get_llm") as get_llm:
+    with patch("agent.brain.deciding._get_llm") as get_llm:
         get_llm.return_value.invoke.side_effect = _groq_error(BadRequestError, 400)
 
         with pytest.raises(DecisionError, match="rejected"):
@@ -110,7 +110,7 @@ def test_decide_turns_a_rejected_reply_into_a_decision_error() -> None:
 def test_decide_does_not_hide_other_provider_errors() -> None:
     """A wrong API key is a setup problem. Retrying it would waste
     requests, so it must still surface as it is."""
-    with patch("agent.deciding._get_llm") as get_llm:
+    with patch("agent.brain.deciding._get_llm") as get_llm:
         get_llm.return_value.invoke.side_effect = _groq_error(AuthenticationError, 401)
 
         with pytest.raises(AuthenticationError):

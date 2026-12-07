@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from agent.vision_schemas import VisionState, VisualTarget
+from agent.eyes.vision_schemas import VisionState, VisualTarget
 
 
 def test_visual_target_found_with_coordinates():
