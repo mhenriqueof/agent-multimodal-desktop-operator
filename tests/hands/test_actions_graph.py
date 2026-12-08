@@ -11,6 +11,7 @@ from agent.hands.actions_graph import (
     _check_in_bounds,
     _click,
     _configure_input,
+    _open_file_explorer,
     _open_start_menu,
     _paste_text,
     _press_key,
@@ -384,3 +385,19 @@ def test_press_key_still_rejects_the_windows_key(mock_press):
         _press_key(ActionState(step=step))
 
     mock_press.assert_not_called()
+
+
+@patch("agent.hands.actions_graph.pyautogui.hotkey")
+def test_open_file_explorer_sends_windows_e(mock_hotkey):
+    """Opening File Explorer must send exactly Windows+E, so the
+    action stays safe and predictable."""
+    step = ActionStep(
+        step_type=StepType.OPEN_FILE_EXPLORER,
+        description="Open File Explorer",
+    )
+
+    result = _open_file_explorer(ActionState(step=step))
+
+    mock_hotkey.assert_called_once_with("win", "e")
+    assert result.step_type == StepType.OPEN_FILE_EXPLORER
+    assert result.summary == "Opened File Explorer."

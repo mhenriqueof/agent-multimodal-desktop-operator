@@ -230,6 +230,26 @@ def _open_start_menu(state: ActionState) -> ActionResult:
     )
 
 
+def _open_file_explorer(state: ActionState) -> ActionResult:
+    """
+    Opens a File Explorer window with the Windows+E shortcut.
+
+    This is a dedicated action instead of an allowed hotkey in
+    press_key, so a faulty plan cannot send arbitrary shortcuts.
+
+    Args:
+        state: The action state. It needs no target or coordinates.
+
+    Returns:
+        A record of the shortcut that was sent.
+    """
+    pyautogui.hotkey("win", "e")
+    return ActionResult(
+        step_type=StepType.OPEN_FILE_EXPLORER,
+        summary="Opened File Explorer.",
+    )
+
+
 def perform_action(state: ActionState) -> ActionState:
     """
     Node: performs the plan step in State on the desktop.
@@ -258,6 +278,8 @@ def perform_action(state: ActionState) -> ActionState:
         result = _press_key(state)
     elif step_type == StepType.OPEN_START_MENU:
         result = _open_start_menu(state)
+    elif step_type == StepType.OPEN_FILE_EXPLORER:
+        result = _open_file_explorer(state)
     else:
         raise ActionError(f"Step type '{step_type.value}' is not supported yet.")
 

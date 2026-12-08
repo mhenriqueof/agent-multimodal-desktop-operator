@@ -47,6 +47,7 @@ _VERIFIED_STEP_TYPES = frozenset(
         StepType.TYPE_AND_SUBMIT,
         StepType.PRESS_KEY,
         StepType.OPEN_START_MENU,
+        StepType.OPEN_FILE_EXPLORER,
     }
 )
 

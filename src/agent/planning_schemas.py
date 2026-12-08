@@ -24,6 +24,7 @@ class StepType(str, Enum):
     CLICK = "click"
     PRESS_KEY = "press_key"
     OPEN_START_MENU = "open_start_menu"
+    OPEN_FILE_EXPLORER = "open_file_explorer"
     READ_SCREEN = "read_screen"
     SPEAK = "speak"
 
@@ -58,6 +59,7 @@ class DecisionType(str, Enum):
     CLICK = "click"
     PRESS_KEY = "press_key"
     OPEN_START_MENU = "open_start_menu"
+    OPEN_FILE_EXPLORER = "open_file_explorer"
     READ_SCREEN = "read_screen"
     FINISH = "finish"
 

@@ -860,3 +860,13 @@ def test_type_and_submit_replaces_existing_text_on_retry():
     action_state = _build_action_state(LoopState(task="t", retries=1), step)
 
     assert action_state.replace_existing is True
+
+
+@patch("agent.loop.loop_graph.screen_change_fraction", return_value=0.0)
+@patch("agent.loop.loop_graph.wait_until_stable", return_value=("after.png", True))
+def test_verify_step_checks_that_file_explorer_opened(_stable, _fraction):
+    """A File Explorer window changes the screen when it opens, so a
+    dead screen means the shortcut was lost and must be flagged."""
+    new_state = verify_step(_loop_state(StepType.OPEN_FILE_EXPLORER))
+
+    assert new_state.error == "open_file_explorer had no visible effect on the screen."
