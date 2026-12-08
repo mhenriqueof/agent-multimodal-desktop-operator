@@ -11,6 +11,7 @@ from agent.hands.actions_graph import (
     _check_in_bounds,
     _click,
     _configure_input,
+    _double_click,
     _open_file_explorer,
     _open_start_menu,
     _paste_text,
@@ -401,3 +402,35 @@ def test_open_file_explorer_sends_windows_e(mock_hotkey):
     mock_hotkey.assert_called_once_with("win", "e")
     assert result.step_type == StepType.OPEN_FILE_EXPLORER
     assert result.summary == "Opened File Explorer."
+
+
+@patch("agent.hands.actions_graph.pyautogui.doubleClick")
+@patch("agent.hands.actions_graph.pyautogui.moveTo")
+@patch("agent.hands.actions_graph.pyautogui.size", return_value=(1920, 1080))
+def test_double_click_moves_then_double_clicks(_size, mock_move, mock_double):
+    """Opening a file or folder needs a double click at the located
+    element, so the mouse must move there first."""
+    step = ActionStep(
+        step_type=StepType.DOUBLE_CLICK,
+        description="Open the folder",
+        target="the Reports folder",
+    )
+
+    result = _double_click(ActionState(step=step, x=300, y=400))
+
+    mock_move.assert_called_once()
+    assert mock_move.call_args.args[:2] == (300, 400)
+    mock_double.assert_called_once_with()
+    assert result.summary == 'Double clicked "the Reports folder" at (300, 400).'
+
+
+@patch("agent.hands.actions_graph.pyautogui.doubleClick")
+def test_double_click_requires_coordinates(mock_double):
+    """Without coordinates there is nothing to double click, and no
+    input must be sent."""
+    step = ActionStep(step_type=StepType.DOUBLE_CLICK, description="Open it")
+
+    with pytest.raises(ActionError):
+        _double_click(ActionState(step=step))
+
+    mock_double.assert_not_called()

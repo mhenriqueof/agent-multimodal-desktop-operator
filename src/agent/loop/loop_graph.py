@@ -43,6 +43,7 @@ from agent.speech import say
 _VERIFIED_STEP_TYPES = frozenset(
     {
         StepType.CLICK,
+        StepType.DOUBLE_CLICK,
         StepType.TYPE_TEXT,
         StepType.TYPE_AND_SUBMIT,
         StepType.PRESS_KEY,
@@ -155,7 +156,7 @@ def _build_action_state(state: LoopState, step: ActionStep) -> ActionState:
     Returns:
         The ActionState to send to the actions graph.
     """
-    if step.step_type == StepType.CLICK:
+    if step.step_type in (StepType.CLICK, StepType.DOUBLE_CLICK):
         x, y = _locate(state, step)
         return ActionState(step=step, x=x, y=y)
     if step.step_type in (StepType.TYPE_TEXT, StepType.TYPE_AND_SUBMIT):

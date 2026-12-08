@@ -84,6 +84,29 @@ def _paste_text(text: str) -> None:
         pyperclip.copy(original)
 
 
+def _move_to_target(state: ActionState) -> tuple[int, int]:
+    """
+    Moves the mouse to the state's coordinates.
+
+    Args:
+        state: The action state, which must carry x and y.
+
+    Returns:
+        The (x, y) pixel coordinates the mouse moved to.
+
+    Raises:
+        ActionError: If the coordinates are missing or off-screen.
+    """
+    if state.x is None or state.y is None:
+        raise ActionError(
+            f"A {state.step.step_type.value} step needs x and y coordinates."
+        )
+
+    _check_in_bounds(state.x, state.y)
+    pyautogui.moveTo(state.x, state.y, duration=ACTIONS_MOVE_DURATION_SECONDS)
+    return state.x, state.y
+
+
 def _click(state: ActionState) -> ActionResult:
     """
     Moves the mouse to the state's coordinates and clicks.
@@ -97,16 +120,32 @@ def _click(state: ActionState) -> ActionResult:
     Raises:
         ActionError: If the coordinates are missing or off-screen.
     """
-    if state.x is None or state.y is None:
-        raise ActionError("A click step needs x and y coordinates.")
-
-    _check_in_bounds(state.x, state.y)
-    pyautogui.moveTo(state.x, state.y, duration=ACTIONS_MOVE_DURATION_SECONDS)
+    x, y = _move_to_target(state)
     pyautogui.click()
-
     return ActionResult(
         step_type=StepType.CLICK,
-        summary=f'Clicked "{state.step.target}" at ({state.x}, {state.y}).',
+        summary=f'Clicked "{state.step.target}" at ({x}, {y}).',
+    )
+
+
+def _double_click(state: ActionState) -> ActionResult:
+    """
+    Moves the mouse to the state's coordinates and double clicks.
+
+    Args:
+        state: The action state, which must carry x and y.
+
+    Returns:
+        A record of the double click that was sent.
+
+    Raises:
+        ActionError: If the coordinates are missing or off-screen.
+    """
+    x, y = _move_to_target(state)
+    pyautogui.doubleClick()
+    return ActionResult(
+        step_type=StepType.DOUBLE_CLICK,
+        summary=f'Double clicked "{state.step.target}" at ({x}, {y}).',
     )
 
 
@@ -270,6 +309,8 @@ def perform_action(state: ActionState) -> ActionState:
     step_type = state.step.step_type
     if step_type == StepType.CLICK:
         result = _click(state)
+    elif step_type == StepType.DOUBLE_CLICK:
+        result = _double_click(state)
     elif step_type == StepType.TYPE_TEXT:
         result = _type_text(state)
     elif step_type == StepType.TYPE_AND_SUBMIT:
