@@ -269,6 +269,16 @@ def test_route_after_progress_loops_only_while_running(status, expected):
     assert route_after_progress(state) == expected
 
 
+@patch("agent.loop.loop_graph.screen_change_fraction", return_value=0.0)
+@patch("agent.loop.loop_graph.wait_until_stable", return_value=("after.png", True))
+def test_verify_step_checks_that_the_start_menu_opened(_stable, _fraction):
+    """The Start menu changes the screen when it opens, so a dead screen
+    means the Windows key was lost and the step must be flagged."""
+    new_state = verify_step(_loop_state(StepType.OPEN_START_MENU))
+
+    assert new_state.error == "open_start_menu had no visible effect on the screen."
+
+
 @patch("agent.loop.loop_graph.reading_graph.build_graph")
 def test_read_screen_step_stores_the_answer_as_an_observation(mock_reading):
     """The step's target is the question, the answer becomes an
@@ -850,3 +860,27 @@ def test_type_and_submit_replaces_existing_text_on_retry():
     action_state = _build_action_state(LoopState(task="t", retries=1), step)
 
     assert action_state.replace_existing is True
+
+
+@patch("agent.loop.loop_graph._locate", return_value=(300, 400))
+def test_double_click_gets_its_coordinates_from_the_eyes(mock_locate):
+    """A double click needs the same lookup as a click, so the Hands
+    receive the coordinates of the described element."""
+    step = ActionStep(
+        step_type=StepType.DOUBLE_CLICK, description="d", target="the Reports folder"
+    )
+
+    action_state = _build_action_state(LoopState(task="t"), step)
+
+    mock_locate.assert_called_once()
+    assert (action_state.x, action_state.y) == (300, 400)
+
+
+@patch("agent.loop.loop_graph.screen_change_fraction", return_value=0.0)
+@patch("agent.loop.loop_graph.wait_until_stable", return_value=("after.png", True))
+def test_verify_step_checks_that_file_explorer_opened(_stable, _fraction):
+    """A File Explorer window changes the screen when it opens, so a
+    dead screen means the shortcut was lost and must be flagged."""
+    new_state = verify_step(_loop_state(StepType.OPEN_FILE_EXPLORER))
+
+    assert new_state.error == "open_file_explorer had no visible effect on the screen."

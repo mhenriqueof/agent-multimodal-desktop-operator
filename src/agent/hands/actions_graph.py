@@ -15,6 +15,7 @@ from agent.hands.actions_schemas import ActionResult, ActionState
 from agent.planning_schemas import StepType
 from agent.settings import (
     ACTIONS_ALLOWED_KEYS,
+    ACTIONS_ALLOWED_SHORTCUTS,
     ACTIONS_CLIPBOARD_DELAY_SECONDS,
     ACTIONS_MOVE_DURATION_SECONDS,
     ACTIONS_PASTE_SETTLE_SECONDS,
@@ -84,6 +85,29 @@ def _paste_text(text: str) -> None:
         pyperclip.copy(original)
 
 
+def _move_to_target(state: ActionState) -> tuple[int, int]:
+    """
+    Moves the mouse to the state's coordinates.
+
+    Args:
+        state: The action state, which must carry x and y.
+
+    Returns:
+        The (x, y) pixel coordinates the mouse moved to.
+
+    Raises:
+        ActionError: If the coordinates are missing or off-screen.
+    """
+    if state.x is None or state.y is None:
+        raise ActionError(
+            f"A {state.step.step_type.value} step needs x and y coordinates."
+        )
+
+    _check_in_bounds(state.x, state.y)
+    pyautogui.moveTo(state.x, state.y, duration=ACTIONS_MOVE_DURATION_SECONDS)
+    return state.x, state.y
+
+
 def _click(state: ActionState) -> ActionResult:
     """
     Moves the mouse to the state's coordinates and clicks.
@@ -97,16 +121,32 @@ def _click(state: ActionState) -> ActionResult:
     Raises:
         ActionError: If the coordinates are missing or off-screen.
     """
-    if state.x is None or state.y is None:
-        raise ActionError("A click step needs x and y coordinates.")
-
-    _check_in_bounds(state.x, state.y)
-    pyautogui.moveTo(state.x, state.y, duration=ACTIONS_MOVE_DURATION_SECONDS)
+    x, y = _move_to_target(state)
     pyautogui.click()
-
     return ActionResult(
         step_type=StepType.CLICK,
-        summary=f'Clicked "{state.step.target}" at ({state.x}, {state.y}).',
+        summary=f'Clicked "{state.step.target}" at ({x}, {y}).',
+    )
+
+
+def _double_click(state: ActionState) -> ActionResult:
+    """
+    Moves the mouse to the state's coordinates and double clicks.
+
+    Args:
+        state: The action state, which must carry x and y.
+
+    Returns:
+        A record of the double click that was sent.
+
+    Raises:
+        ActionError: If the coordinates are missing or off-screen.
+    """
+    x, y = _move_to_target(state)
+    pyautogui.doubleClick()
+    return ActionResult(
+        step_type=StepType.DOUBLE_CLICK,
+        summary=f'Double clicked "{state.step.target}" at ({x}, {y}).',
     )
 
 
@@ -208,6 +248,80 @@ def _press_key(state: ActionState) -> ActionResult:
     )
 
 
+def _press_shortcut(state: ActionState) -> ActionResult:
+    """
+    Sends one of the allowed keyboard shortcuts.
+
+    Only the names in ACTIONS_ALLOWED_SHORTCUTS can be sent, so that a
+    faulty plan cannot trigger arbitrary key combinations.
+
+    Args:
+        state: The action state, whose step target is the shortcut
+            name (case and surrounding spaces are ignored).
+
+    Returns:
+        A record of the shortcut that was sent.
+
+    Raises:
+        ActionError: If there is no name, or it is not an allowed one.
+    """
+    name = state.step.target.strip().lower()
+    if not name:
+        raise ActionError("A press_shortcut step needs a name in its target.")
+    keys = ACTIONS_ALLOWED_SHORTCUTS.get(name)
+    if keys is None:
+        allowed = ", ".join(sorted(ACTIONS_ALLOWED_SHORTCUTS))
+        raise ActionError(f"Shortcut '{name}' is not allowed. Allowed: {allowed}.")
+
+    pyautogui.hotkey(*keys)
+    return ActionResult(
+        step_type=StepType.PRESS_SHORTCUT,
+        summary=f"Pressed the {name} shortcut.",
+    )
+
+
+def _open_start_menu(state: ActionState) -> ActionResult:
+    """
+    Opens the Windows Start menu by pressing the Windows key.
+
+    This is a dedicated action instead of an allowed key in press_key,
+    so a faulty plan cannot use the Windows key as a general key press.
+    The Start menu puts focus on its search field, so the next step can
+    type the name of a program or folder right away.
+
+    Args:
+        state: The action state. It needs no target or coordinates.
+
+    Returns:
+        A record of the key that was sent.
+    """
+    pyautogui.press("win")
+    return ActionResult(
+        step_type=StepType.OPEN_START_MENU,
+        summary="Opened the Start menu.",
+    )
+
+
+def _open_file_explorer(state: ActionState) -> ActionResult:
+    """
+    Opens a File Explorer window with the Windows+E shortcut.
+
+    This is a dedicated action instead of an allowed hotkey in
+    press_key, so a faulty plan cannot send arbitrary shortcuts.
+
+    Args:
+        state: The action state. It needs no target or coordinates.
+
+    Returns:
+        A record of the shortcut that was sent.
+    """
+    pyautogui.hotkey("win", "e")
+    return ActionResult(
+        step_type=StepType.OPEN_FILE_EXPLORER,
+        summary="Opened File Explorer.",
+    )
+
+
 def perform_action(state: ActionState) -> ActionState:
     """
     Node: performs the plan step in State on the desktop.
@@ -228,12 +342,20 @@ def perform_action(state: ActionState) -> ActionState:
     step_type = state.step.step_type
     if step_type == StepType.CLICK:
         result = _click(state)
+    elif step_type == StepType.DOUBLE_CLICK:
+        result = _double_click(state)
     elif step_type == StepType.TYPE_TEXT:
         result = _type_text(state)
     elif step_type == StepType.TYPE_AND_SUBMIT:
         result = _type_and_submit(state)
     elif step_type == StepType.PRESS_KEY:
         result = _press_key(state)
+    elif step_type == StepType.PRESS_SHORTCUT:
+        result = _press_shortcut(state)
+    elif step_type == StepType.OPEN_START_MENU:
+        result = _open_start_menu(state)
+    elif step_type == StepType.OPEN_FILE_EXPLORER:
+        result = _open_file_explorer(state)
     else:
         raise ActionError(f"Step type '{step_type.value}' is not supported yet.")
 

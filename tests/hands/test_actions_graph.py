@@ -11,8 +11,12 @@ from agent.hands.actions_graph import (
     _check_in_bounds,
     _click,
     _configure_input,
+    _double_click,
+    _open_file_explorer,
+    _open_start_menu,
     _paste_text,
     _press_key,
+    _press_shortcut,
     _type_and_submit,
     _type_text,
     build_graph,
@@ -351,3 +355,110 @@ def test_type_and_submit_requires_text(mock_paste, mock_press):
         _type_and_submit(_submit_state(""))
 
     mock_press.assert_not_called()
+
+
+@patch("agent.hands.actions_graph.pyautogui.press")
+def test_open_start_menu_presses_the_windows_key(mock_press):
+    """Opening the Start menu must send exactly the Windows key, and
+    nothing else, so the action stays safe and predictable."""
+    step = ActionStep(
+        step_type=StepType.OPEN_START_MENU,
+        description="Open the Start menu",
+    )
+
+    result = _open_start_menu(ActionState(step=step))
+
+    mock_press.assert_called_once_with("win")
+    assert result.step_type == StepType.OPEN_START_MENU
+    assert result.summary == "Opened the Start menu."
+
+
+@patch("agent.hands.actions_graph.pyautogui.press")
+def test_press_key_still_rejects_the_windows_key(mock_press):
+    """The Windows key is only reachable through open_start_menu, so a
+    faulty press_key decision cannot trigger it."""
+    step = ActionStep(
+        step_type=StepType.PRESS_KEY,
+        description="Press a key",
+        target="win",
+    )
+
+    with pytest.raises(ActionError):
+        _press_key(ActionState(step=step))
+
+    mock_press.assert_not_called()
+
+
+@patch("agent.hands.actions_graph.pyautogui.hotkey")
+def test_open_file_explorer_sends_windows_e(mock_hotkey):
+    """Opening File Explorer must send exactly Windows+E, so the
+    action stays safe and predictable."""
+    step = ActionStep(
+        step_type=StepType.OPEN_FILE_EXPLORER,
+        description="Open File Explorer",
+    )
+
+    result = _open_file_explorer(ActionState(step=step))
+
+    mock_hotkey.assert_called_once_with("win", "e")
+    assert result.step_type == StepType.OPEN_FILE_EXPLORER
+    assert result.summary == "Opened File Explorer."
+
+
+@patch("agent.hands.actions_graph.pyautogui.doubleClick")
+@patch("agent.hands.actions_graph.pyautogui.moveTo")
+@patch("agent.hands.actions_graph.pyautogui.size", return_value=(1920, 1080))
+def test_double_click_moves_then_double_clicks(_size, mock_move, mock_double):
+    """Opening a file or folder needs a double click at the located
+    element, so the mouse must move there first."""
+    step = ActionStep(
+        step_type=StepType.DOUBLE_CLICK,
+        description="Open the folder",
+        target="the Reports folder",
+    )
+
+    result = _double_click(ActionState(step=step, x=300, y=400))
+
+    mock_move.assert_called_once()
+    assert mock_move.call_args.args[:2] == (300, 400)
+    mock_double.assert_called_once_with()
+    assert result.summary == 'Double clicked "the Reports folder" at (300, 400).'
+
+
+@patch("agent.hands.actions_graph.pyautogui.doubleClick")
+def test_double_click_requires_coordinates(mock_double):
+    """Without coordinates there is nothing to double click, and no
+    input must be sent."""
+    step = ActionStep(step_type=StepType.DOUBLE_CLICK, description="Open it")
+
+    with pytest.raises(ActionError):
+        _double_click(ActionState(step=step))
+
+    mock_double.assert_not_called()
+
+
+@patch("agent.hands.actions_graph.pyautogui.hotkey")
+def test_press_shortcut_sends_the_mapped_keys(mock_hotkey):
+    """A shortcut name must turn into exactly its key combination."""
+    step = ActionStep(
+        step_type=StepType.PRESS_SHORTCUT, description="d", target=" New_Tab "
+    )
+
+    result = _press_shortcut(ActionState(step=step))
+
+    mock_hotkey.assert_called_once_with("ctrl", "t")
+    assert result.summary == "Pressed the new_tab shortcut."
+
+
+@patch("agent.hands.actions_graph.pyautogui.hotkey")
+def test_press_shortcut_rejects_unknown_names(mock_hotkey):
+    """A faulty plan must not be able to send a combination that is
+    not in the allowed set."""
+    step = ActionStep(
+        step_type=StepType.PRESS_SHORTCUT, description="d", target="ctrl+alt+delete"
+    )
+
+    with pytest.raises(ActionError):
+        _press_shortcut(ActionState(step=step))
+
+    mock_hotkey.assert_not_called()

@@ -22,7 +22,11 @@ class StepType(str, Enum):
     TYPE_TEXT = "type_text"
     TYPE_AND_SUBMIT = "type_and_submit"
     CLICK = "click"
+    DOUBLE_CLICK = "double_click"
     PRESS_KEY = "press_key"
+    PRESS_SHORTCUT = "press_shortcut"
+    OPEN_START_MENU = "open_start_menu"
+    OPEN_FILE_EXPLORER = "open_file_explorer"
     READ_SCREEN = "read_screen"
     SPEAK = "speak"
 
@@ -55,7 +59,11 @@ class DecisionType(str, Enum):
     TYPE_TEXT = "type_text"
     TYPE_AND_SUBMIT = "type_and_submit"
     CLICK = "click"
+    DOUBLE_CLICK = "double_click"
     PRESS_KEY = "press_key"
+    PRESS_SHORTCUT = "press_shortcut"
+    OPEN_START_MENU = "open_start_menu"
+    OPEN_FILE_EXPLORER = "open_file_explorer"
     READ_SCREEN = "read_screen"
     FINISH = "finish"
 
