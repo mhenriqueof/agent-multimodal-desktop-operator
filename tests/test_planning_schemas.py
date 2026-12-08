@@ -93,3 +93,11 @@ def test_decision_type_has_no_speak_and_adds_finish():
     step_values = {s.value for s in StepType}
 
     assert values == (step_values - {"speak"}) | {"finish"}
+
+
+def test_every_decision_except_finish_has_a_matching_step_type():
+    """The loop builds a StepType from a decision's value, so a decision
+    without a matching step type would crash the run."""
+    for decision in DecisionType:
+        if decision != DecisionType.FINISH:
+            assert StepType(decision.value)
