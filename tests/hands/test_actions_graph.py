@@ -11,6 +11,7 @@ from agent.hands.actions_graph import (
     _check_in_bounds,
     _click,
     _configure_input,
+    _open_start_menu,
     _paste_text,
     _press_key,
     _type_and_submit,
@@ -349,5 +350,37 @@ def test_type_and_submit_requires_text(mock_paste, mock_press):
     """With nothing to type, Enter must not be sent either."""
     with pytest.raises(ActionError):
         _type_and_submit(_submit_state(""))
+
+    mock_press.assert_not_called()
+
+
+@patch("agent.hands.actions_graph.pyautogui.press")
+def test_open_start_menu_presses_the_windows_key(mock_press):
+    """Opening the Start menu must send exactly the Windows key, and
+    nothing else, so the action stays safe and predictable."""
+    step = ActionStep(
+        step_type=StepType.OPEN_START_MENU,
+        description="Open the Start menu",
+    )
+
+    result = _open_start_menu(ActionState(step=step))
+
+    mock_press.assert_called_once_with("win")
+    assert result.step_type == StepType.OPEN_START_MENU
+    assert result.summary == "Opened the Start menu."
+
+
+@patch("agent.hands.actions_graph.pyautogui.press")
+def test_press_key_still_rejects_the_windows_key(mock_press):
+    """The Windows key is only reachable through open_start_menu, so a
+    faulty press_key decision cannot trigger it."""
+    step = ActionStep(
+        step_type=StepType.PRESS_KEY,
+        description="Press a key",
+        target="win",
+    )
+
+    with pytest.raises(ActionError):
+        _press_key(ActionState(step=step))
 
     mock_press.assert_not_called()

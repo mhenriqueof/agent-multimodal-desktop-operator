@@ -208,6 +208,28 @@ def _press_key(state: ActionState) -> ActionResult:
     )
 
 
+def _open_start_menu(state: ActionState) -> ActionResult:
+    """
+    Opens the Windows Start menu by pressing the Windows key.
+
+    This is a dedicated action instead of an allowed key in press_key,
+    so a faulty plan cannot use the Windows key as a general key press.
+    The Start menu puts focus on its search field, so the next step can
+    type the name of a program or folder right away.
+
+    Args:
+        state: The action state. It needs no target or coordinates.
+
+    Returns:
+        A record of the key that was sent.
+    """
+    pyautogui.press("win")
+    return ActionResult(
+        step_type=StepType.OPEN_START_MENU,
+        summary="Opened the Start menu.",
+    )
+
+
 def perform_action(state: ActionState) -> ActionState:
     """
     Node: performs the plan step in State on the desktop.
@@ -234,6 +256,8 @@ def perform_action(state: ActionState) -> ActionState:
         result = _type_and_submit(state)
     elif step_type == StepType.PRESS_KEY:
         result = _press_key(state)
+    elif step_type == StepType.OPEN_START_MENU:
+        result = _open_start_menu(state)
     else:
         raise ActionError(f"Step type '{step_type.value}' is not supported yet.")
 
