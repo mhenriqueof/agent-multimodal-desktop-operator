@@ -269,6 +269,16 @@ def test_route_after_progress_loops_only_while_running(status, expected):
     assert route_after_progress(state) == expected
 
 
+@patch("agent.loop.loop_graph.screen_change_fraction", return_value=0.0)
+@patch("agent.loop.loop_graph.wait_until_stable", return_value=("after.png", True))
+def test_verify_step_checks_that_the_start_menu_opened(_stable, _fraction):
+    """The Start menu changes the screen when it opens, so a dead screen
+    means the Windows key was lost and the step must be flagged."""
+    new_state = verify_step(_loop_state(StepType.OPEN_START_MENU))
+
+    assert new_state.error == "open_start_menu had no visible effect on the screen."
+
+
 @patch("agent.loop.loop_graph.reading_graph.build_graph")
 def test_read_screen_step_stores_the_answer_as_an_observation(mock_reading):
     """The step's target is the question, the answer becomes an
