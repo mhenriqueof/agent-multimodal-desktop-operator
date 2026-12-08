@@ -862,6 +862,20 @@ def test_type_and_submit_replaces_existing_text_on_retry():
     assert action_state.replace_existing is True
 
 
+@patch("agent.loop.loop_graph._locate", return_value=(300, 400))
+def test_double_click_gets_its_coordinates_from_the_eyes(mock_locate):
+    """A double click needs the same lookup as a click, so the Hands
+    receive the coordinates of the described element."""
+    step = ActionStep(
+        step_type=StepType.DOUBLE_CLICK, description="d", target="the Reports folder"
+    )
+
+    action_state = _build_action_state(LoopState(task="t"), step)
+
+    mock_locate.assert_called_once()
+    assert (action_state.x, action_state.y) == (300, 400)
+
+
 @patch("agent.loop.loop_graph.screen_change_fraction", return_value=0.0)
 @patch("agent.loop.loop_graph.wait_until_stable", return_value=("after.png", True))
 def test_verify_step_checks_that_file_explorer_opened(_stable, _fraction):
