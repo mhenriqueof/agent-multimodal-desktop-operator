@@ -29,6 +29,15 @@ ACTIONS_PAUSE_SECONDS = 0.5
 ACTIONS_CLIPBOARD_DELAY_SECONDS = 0.1
 ACTIONS_PASTE_SETTLE_SECONDS = 0.3
 ACTIONS_ALLOWED_KEYS = frozenset({"enter", "tab", "esc", "pagedown", "pageup"})
+ACTIONS_ALLOWED_SHORTCUTS = {
+    "copy": ("ctrl", "c"),
+    "paste": ("ctrl", "v"),
+    "select_all": ("ctrl", "a"),
+    "close_window": ("alt", "f4"),
+    "new_tab": ("ctrl", "t"),
+    "close_tab": ("ctrl", "w"),
+    "back": ("alt", "left"),
+}
 
 SCREEN_COMPARE_SIZE = (480, 270)
 SCREEN_COMPARE_PIXEL_TOLERANCE = 25

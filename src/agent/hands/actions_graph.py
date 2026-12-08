@@ -15,6 +15,7 @@ from agent.hands.actions_schemas import ActionResult, ActionState
 from agent.planning_schemas import StepType
 from agent.settings import (
     ACTIONS_ALLOWED_KEYS,
+    ACTIONS_ALLOWED_SHORTCUTS,
     ACTIONS_CLIPBOARD_DELAY_SECONDS,
     ACTIONS_MOVE_DURATION_SECONDS,
     ACTIONS_PASTE_SETTLE_SECONDS,
@@ -247,6 +248,38 @@ def _press_key(state: ActionState) -> ActionResult:
     )
 
 
+def _press_shortcut(state: ActionState) -> ActionResult:
+    """
+    Sends one of the allowed keyboard shortcuts.
+
+    Only the names in ACTIONS_ALLOWED_SHORTCUTS can be sent, so that a
+    faulty plan cannot trigger arbitrary key combinations.
+
+    Args:
+        state: The action state, whose step target is the shortcut
+            name (case and surrounding spaces are ignored).
+
+    Returns:
+        A record of the shortcut that was sent.
+
+    Raises:
+        ActionError: If there is no name, or it is not an allowed one.
+    """
+    name = state.step.target.strip().lower()
+    if not name:
+        raise ActionError("A press_shortcut step needs a name in its target.")
+    keys = ACTIONS_ALLOWED_SHORTCUTS.get(name)
+    if keys is None:
+        allowed = ", ".join(sorted(ACTIONS_ALLOWED_SHORTCUTS))
+        raise ActionError(f"Shortcut '{name}' is not allowed. Allowed: {allowed}.")
+
+    pyautogui.hotkey(*keys)
+    return ActionResult(
+        step_type=StepType.PRESS_SHORTCUT,
+        summary=f"Pressed the {name} shortcut.",
+    )
+
+
 def _open_start_menu(state: ActionState) -> ActionResult:
     """
     Opens the Windows Start menu by pressing the Windows key.
@@ -317,6 +350,8 @@ def perform_action(state: ActionState) -> ActionState:
         result = _type_and_submit(state)
     elif step_type == StepType.PRESS_KEY:
         result = _press_key(state)
+    elif step_type == StepType.PRESS_SHORTCUT:
+        result = _press_shortcut(state)
     elif step_type == StepType.OPEN_START_MENU:
         result = _open_start_menu(state)
     elif step_type == StepType.OPEN_FILE_EXPLORER:

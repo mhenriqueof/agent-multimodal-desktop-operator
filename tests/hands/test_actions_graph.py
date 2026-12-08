@@ -16,6 +16,7 @@ from agent.hands.actions_graph import (
     _open_start_menu,
     _paste_text,
     _press_key,
+    _press_shortcut,
     _type_and_submit,
     _type_text,
     build_graph,
@@ -434,3 +435,30 @@ def test_double_click_requires_coordinates(mock_double):
         _double_click(ActionState(step=step))
 
     mock_double.assert_not_called()
+
+
+@patch("agent.hands.actions_graph.pyautogui.hotkey")
+def test_press_shortcut_sends_the_mapped_keys(mock_hotkey):
+    """A shortcut name must turn into exactly its key combination."""
+    step = ActionStep(
+        step_type=StepType.PRESS_SHORTCUT, description="d", target=" New_Tab "
+    )
+
+    result = _press_shortcut(ActionState(step=step))
+
+    mock_hotkey.assert_called_once_with("ctrl", "t")
+    assert result.summary == "Pressed the new_tab shortcut."
+
+
+@patch("agent.hands.actions_graph.pyautogui.hotkey")
+def test_press_shortcut_rejects_unknown_names(mock_hotkey):
+    """A faulty plan must not be able to send a combination that is
+    not in the allowed set."""
+    step = ActionStep(
+        step_type=StepType.PRESS_SHORTCUT, description="d", target="ctrl+alt+delete"
+    )
+
+    with pytest.raises(ActionError):
+        _press_shortcut(ActionState(step=step))
+
+    mock_hotkey.assert_not_called()
