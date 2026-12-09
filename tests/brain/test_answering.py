@@ -21,7 +21,7 @@ def test_compose_answer_text_returns_the_stripped_reply(mock_llm):
     ready to be spoken."""
     mock_llm.return_value.invoke.return_value = _llm_reply("  The price is $79.97.\n")
 
-    answer = compose_answer_text("Find the card", ["MSI card, $79.97"])
+    answer = compose_answer_text("Find the card", ["MSI card, $79.97"], [])
 
     assert answer == "The price is $79.97."
 
@@ -32,7 +32,7 @@ def test_compose_answer_text_sends_the_task_and_numbered_readings(mock_llm):
     since it can only use what it is given."""
     mock_llm.return_value.invoke.return_value = _llm_reply("ok")
 
-    compose_answer_text("Find the card", ["first reading", "second reading"])
+    compose_answer_text("Find the card", ["first reading", "second reading"], [])
 
     messages = mock_llm.return_value.invoke.call_args.args[0]
     human_text = messages[1][1]
@@ -47,7 +47,7 @@ def test_compose_answer_text_says_so_when_nothing_was_read(mock_llm):
     says it found nothing instead of inventing an answer."""
     mock_llm.return_value.invoke.return_value = _llm_reply("I found nothing.")
 
-    compose_answer_text("Find the card", [])
+    compose_answer_text("Find the card", [], [])
 
     messages = mock_llm.return_value.invoke.call_args.args[0]
     assert "(nothing was read from the screen)" in messages[1][1]
@@ -61,7 +61,37 @@ def test_compose_answer_text_rejects_unusable_replies(mock_llm, content):
     mock_llm.return_value.invoke.return_value = _llm_reply(content)
 
     with pytest.raises(AnswerError):
-        compose_answer_text("Find the card", ["MSI card, $79.97"])
+        compose_answer_text("Find the card", ["MSI card, $79.97"], [])
+
+
+@patch("agent.brain.answering._get_llm")
+def test_compose_answer_text_sends_the_numbered_actions(mock_llm):
+    """An action-only task has nothing to read, so the model needs the
+    actions to confirm what was done."""
+    mock_llm.return_value.invoke.return_value = _llm_reply("ok")
+
+    compose_answer_text(
+        "Open the Downloads folder",
+        [],
+        ["Opened File Explorer.", 'Clicked "the Downloads folder" at (80, 300).'],
+    )
+
+    messages = mock_llm.return_value.invoke.call_args.args[0]
+    human_text = messages[1][1]
+    assert "1. Opened File Explorer." in human_text
+    assert '2. Clicked "the Downloads folder" at (80, 300).' in human_text
+
+
+@patch("agent.brain.answering._get_llm")
+def test_compose_answer_text_says_so_when_no_actions_were_done(mock_llm):
+    """With no actions, the model must be told explicitly, so it never
+    claims the agent did something it did not."""
+    mock_llm.return_value.invoke.return_value = _llm_reply("ok")
+
+    compose_answer_text("Find the card", ["MSI card, $79.97"], [])
+
+    messages = mock_llm.return_value.invoke.call_args.args[0]
+    assert "(no actions were done)" in messages[1][1]
 
 
 def test_get_llm_requires_the_api_key(monkeypatch):
