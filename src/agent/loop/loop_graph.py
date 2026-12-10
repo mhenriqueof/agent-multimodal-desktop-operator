@@ -46,6 +46,7 @@ _VERIFIED_STEP_TYPES = frozenset(
         StepType.DOUBLE_CLICK,
         StepType.TYPE_TEXT,
         StepType.TYPE_AND_SUBMIT,
+        StepType.SEARCH_IN_FIELD,
         StepType.PRESS_KEY,
         StepType.PRESS_SHORTCUT,
         StepType.OPEN_START_MENU,
@@ -87,16 +88,17 @@ def _current_step(state: LoopState) -> ActionStep:
         step_type=StepType(action.decision.value),
         description=action.description,
         target=action.target,
+        field=action.field,
     )
 
 
-def _locate(state: LoopState, step: ActionStep) -> tuple[int, int]:
+def _locate(state: LoopState, description: str) -> tuple[int, int]:
     """
-    Asks the Eyes where the step's target is on the latest screenshot.
+    Asks the Eyes where an element is on the latest screenshot.
 
     Args:
         state: The current loop state, which must hold a screenshot.
-        step: The step whose target description is to be located.
+        description: The visual description of the element to locate.
 
     Returns:
         The (x, y) pixel coordinates of the element.
@@ -112,7 +114,7 @@ def _locate(state: LoopState, step: ActionStep) -> tuple[int, int]:
     output = vision_graph.build_graph().invoke(
         VisionState(
             image_path=state.screenshot_path,
-            target_description=step.target,
+            target_description=description,
         )
     )
     target = output["result"]
@@ -158,8 +160,13 @@ def _build_action_state(state: LoopState, step: ActionStep) -> ActionState:
         The ActionState to send to the actions graph.
     """
     if step.step_type in (StepType.CLICK, StepType.DOUBLE_CLICK):
-        x, y = _locate(state, step)
+        x, y = _locate(state, step.target)
         return ActionState(step=step, x=x, y=y)
+    if step.step_type == StepType.SEARCH_IN_FIELD:
+        if not step.field:
+            raise ActionError("A search_in_field step needs a field to click.")
+        x, y = _locate(state, step.field)
+        return ActionState(step=step, x=x, y=y, replace_existing=state.retries > 0)
     if step.step_type in (StepType.TYPE_TEXT, StepType.TYPE_AND_SUBMIT):
         return ActionState(step=step, replace_existing=state.retries > 0)
     return ActionState(step=step)
