@@ -33,12 +33,23 @@ _SYSTEM_PROMPT = (
     "- Refer to things by their common name, not by a full page or "
     "listing title, and keep qualifiers that change the meaning, such "
     "as Renewed, Used, estimated, or the source of a figure.\n"
-    "- Give numbers, prices, dates and scores exactly as they appear, "
-    "including units and currency.\n"
+    "- Each piece of information may end with a note about where it "
+    "appeared on the screen. When the source matters, say it briefly "
+    "(for example that it came from a summary box or from a named "
+    "site). If the date or version in the note does not match what "
+    "the task asked for, say so. If the only source was a summary "
+    "box or a snippet, say that the value comes from there "
+    "and was not confirmed on a site.\n"
     "- You only know what was read, not everything that exists. When "
     "the task asks for the best of something, say it is the best among "
     "what you saw. If the information is partial or contradictory, say "
     "so. Never claim more than what was read.\n"
+    "- The agent also tells you what it did on the computer. If the "
+    "task only asked for an action (such as opening something) and "
+    "those actions show it was done, confirm it briefly, saying what "
+    "the agent did. Do not say that you could not find information "
+    "in that case. Claim only that the agent did the actions, never "
+    "what the screen shows unless it was read.\n"
     "- If the information does not contain what the task asks for, "
     "say that you could not find it. Never invent anything."
 )
@@ -65,13 +76,15 @@ def _get_llm() -> ChatGroq:
     return ChatGroq(model=BRAIN_MODEL, api_key=SecretStr(api_key), temperature=0)
 
 
-def compose_answer_text(task: str, observations: list[str]) -> str:
+def compose_answer_text(task: str, observations: list[str], actions: list[str]) -> str:
     """
-    Writes the final answer to a task from what was read on the screen.
+    Writes the final answer to a task from what was read and what was done.
 
     Args:
         task: The raw text task received from the user.
         observations: The texts the Eyes read during the run, in order.
+        actions: Short lines describing the actions that succeeded, in
+            order.
 
     Returns:
         A short plain-text answer, without surrounding whitespace.
@@ -87,12 +100,19 @@ def compose_answer_text(task: str, observations: list[str]) -> str:
     else:
         readings = "(nothing was read from the screen)"
 
-    response = _get_llm().invoke(
-        [
-            ("system", _SYSTEM_PROMPT),
-            ("human", f"Task: {task}\n\nWhat was read from the screen:\n{readings}"),
-        ]
+    if actions:
+        done = "\n".join(
+            f"{number}. {text}" for number, text in enumerate(actions, start=1)
+        )
+    else:
+        done = "(no actions were done)"
+
+    human_message = (
+        f"Task: {task}\n\n"
+        f"What the agent did:\n{done}\n\n"
+        f"What was read from the screen:\n{readings}"
     )
+    response = _get_llm().invoke([("system", _SYSTEM_PROMPT), ("human", human_message)])
 
     content = response.content
     if not isinstance(content, str) or not content.strip():

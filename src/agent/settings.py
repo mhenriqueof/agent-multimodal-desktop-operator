@@ -9,6 +9,13 @@ without touching business logic.
 BRAIN_MODEL = "openai/gpt-oss-120b"
 EYES_MODEL = "nvidia/nemotron-3.5-super-vl:free"
 
+_MAX_TOOL_CALL_ATTEMPTS = 2
+_TOOL_NAME_HINT = (
+    "\n\nCall the tool named NextAction exactly. The action you chose "
+    "goes in its 'decision' field, never in the tool name."
+)
+BRAIN_MAX_TOOL_CALL_ATTEMPTS = 2
+
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 EYES_REQUEST_TIMEOUT_SECONDS = 120.0
 EYES_MAX_COMPLETION_TOKENS = 6000

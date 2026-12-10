@@ -109,7 +109,7 @@ def test_run_loop_acts_until_the_brain_finishes(world):
 
 def test_run_loop_reads_the_screen_and_answers_from_the_readings(world):
     """Reading sends no input, so it is not verified, and what was read
-    is what the final answer is written from."""
+    and done is what the final answer is written from."""
     world.decide.side_effect = [
         _decision(DecisionType.READ_SCREEN),
         _decision(DecisionType.FINISH),
@@ -119,9 +119,12 @@ def test_run_loop_reads_the_screen_and_answers_from_the_readings(world):
 
     assert state.status == LoopStatus.DONE
     assert state.observations == ["MSI card, $79.97"]
-    world.compose.assert_called_once_with(
-        "Find the cheapest GTX 1060", ["MSI card, $79.97"]
-    )
+    world.compose.assert_called_once()
+    task, observations, actions = world.compose.call_args.args
+    assert task == "Find the cheapest GTX 1060"
+    assert observations == ["MSI card, $79.97"]
+    assert len(actions) == 1
+    assert actions[0].startswith("Read the screen:")
     assert world.change.call_count == 0
 
 

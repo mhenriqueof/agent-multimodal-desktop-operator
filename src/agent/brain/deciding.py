@@ -15,7 +15,7 @@ from langchain_groq import ChatGroq
 from pydantic import SecretStr
 
 from agent.planning_schemas import NextAction
-from agent.settings import BRAIN_MODEL
+from agent.settings import _TOOL_NAME_HINT, BRAIN_MAX_TOOL_CALL_ATTEMPTS, BRAIN_MODEL
 
 load_dotenv()
 
@@ -96,11 +96,44 @@ _SYSTEM_PROMPT = (
     "something), finish when the screen shows it is done.\n"
     "- If the task needs comparing options, read several candidates "
     "before finishing.\n"
+    "- Each reading ends with a note about where on the screen the "
+    "information appeared. If the note says it came from a summary "
+    "box, a generated overview, a card or a snippet, do not finish "
+    "yet: click a result from a site that publishes that information "
+    "and read it again on that page. Finish only when a page of a "
+    "site confirms it, or when no site shows it. In that case the "
+    "answer will say the value came only from the summary box.\n"
+    "- When comparing options, each read_screen question must ask for "
+    "ALL the relevant items visible on the screen, with their names "
+    "and the values the task compares, never just the first item. "
+    "Then scroll with pagedown and read again, so you have seen at "
+    "least two screens of results before finishing.\n"
+    "- Do not leave a results page after a single scroll. If the items "
+    "read so far are unrelated to the task, scroll further down "
+    "before searching again.\n"
     "- Never repeat an action that just failed in the same way. Try "
     "something different.\n"
     "- If your previous action was a successful click on a field, the "
     "field now has focus: do not click it again. Your next action is "
     "type_text or type_and_submit.\n"
+    "- In 'description', write a short phrase of at most ten words, in "
+    "the first person and in the language of the task, saying what "
+    "you are about to do, as if you were telling the user (for "
+    "example 'Opening the address bar'). It will be spoken aloud, so "
+    "use plain text. Only 'description' follows the language of the "
+    "task: 'target' must stay exactly as the action needs it, such as "
+    "the exact text to type, and 'reasoning' stays in English.\n"
+    "- After clicking a search box, always type the query yourself "
+    "with type_and_submit, even if the screen description says the "
+    "box already contains it. Text shown in a dropdown, such as a "
+    "search history or a suggestion, is not typed text, and pressing "
+    "enter on an empty box searches nothing. Never press enter on a "
+    "field you did not type into during this task.\n"
+    "- After a click on the address bar or on a search box, the next "
+    "action MUST be type_and_submit (or type_text). Never click "
+    "another field, and never click the same kind of field again, "
+    "before typing. Clicking the address bar and then a page's "
+    "search box without typing in between is always wrong.\n"
     "- After open_start_menu, never click anything before typing: "
     "your next action is type_text with the name of the program to "
     "open. Never use type_and_submit in the Start menu.\n"
@@ -219,20 +252,22 @@ def decide_next_action(
             required structured output).
         ValueError: If the GROQ_API_KEY environment variable is not set.
     """
-    try:
-        result = _get_llm().invoke(
-            [
-                ("system", _SYSTEM_PROMPT),
-                (
-                    "human",
-                    _build_context(
-                        task, screen_description, history, observations, last_error
-                    ),
-                ),
-            ]
-        )
-    except BadRequestError as error:
-        raise DecisionError(f"The Brain's reply was rejected: {error}") from error
+    context = _build_context(
+        task, screen_description, history, observations, last_error
+    )
+    result = None
+    for attempt in range(BRAIN_MAX_TOOL_CALL_ATTEMPTS):
+        message = context
+        if attempt > 0:
+            message += _TOOL_NAME_HINT
+        try:
+            result = _get_llm().invoke([("system", _SYSTEM_PROMPT), ("human", message)])
+            break
+        except BadRequestError as error:
+            if attempt == BRAIN_MAX_TOOL_CALL_ATTEMPTS - 1:
+                raise DecisionError(
+                    f"The Brain's reply was rejected: {error}"
+                ) from error
 
     if not isinstance(result, NextAction):
         raise DecisionError("The Brain returned no usable decision.")

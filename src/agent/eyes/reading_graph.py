@@ -20,8 +20,11 @@ _SYSTEM_PROMPT = (
     "Reply in plain text with no markdown formatting, as briefly as "
     "possible, with no preamble. "
     "Copy names, numbers, dates, scores and prices exactly as they "
-    "appear on the screen, including units and currency symbols. Do "
-    "not guess: if the information is "
+    "appear on the screen, including units and currency symbols. After "
+    "the answer, add a short note saying where on the screen it "
+    "appears (for example a summary box, a search result from a named "
+    "site, a product list) and the date or version it refers to, if "
+    "visible. Do not guess: if the information is "
     "not visible, say so and describe what you see instead."
 )
 

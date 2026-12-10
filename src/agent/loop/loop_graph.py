@@ -572,7 +572,11 @@ def finish_step(state: LoopState) -> LoopState:
         raise LoopError("The finish node needs a finish decision.")
 
     try:
-        answer = compose_answer_text(state.task, state.observations)
+        answer = compose_answer_text(
+            state.task,
+            state.observations,
+            [record.summary for record in state.history],
+        )
     except AnswerError as error:
         return state.model_copy(update={"error": f"finish failed: {error}"})
 
