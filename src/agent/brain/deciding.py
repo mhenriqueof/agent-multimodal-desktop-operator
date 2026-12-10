@@ -15,7 +15,7 @@ from langchain_groq import ChatGroq
 from pydantic import SecretStr
 
 from agent.planning_schemas import NextAction
-from agent.settings import BRAIN_MODEL
+from agent.settings import _TOOL_NAME_HINT, BRAIN_MAX_TOOL_CALL_ATTEMPTS, BRAIN_MODEL
 
 load_dotenv()
 
@@ -245,20 +245,22 @@ def decide_next_action(
             required structured output).
         ValueError: If the GROQ_API_KEY environment variable is not set.
     """
-    try:
-        result = _get_llm().invoke(
-            [
-                ("system", _SYSTEM_PROMPT),
-                (
-                    "human",
-                    _build_context(
-                        task, screen_description, history, observations, last_error
-                    ),
-                ),
-            ]
-        )
-    except BadRequestError as error:
-        raise DecisionError(f"The Brain's reply was rejected: {error}") from error
+    context = _build_context(
+        task, screen_description, history, observations, last_error
+    )
+    result = None
+    for attempt in range(BRAIN_MAX_TOOL_CALL_ATTEMPTS):
+        message = context
+        if attempt > 0:
+            message += _TOOL_NAME_HINT
+        try:
+            result = _get_llm().invoke([("system", _SYSTEM_PROMPT), ("human", message)])
+            break
+        except BadRequestError as error:
+            if attempt == BRAIN_MAX_TOOL_CALL_ATTEMPTS - 1:
+                raise DecisionError(
+                    f"The Brain's reply was rejected: {error}"
+                ) from error
 
     if not isinstance(result, NextAction):
         raise DecisionError("The Brain returned no usable decision.")

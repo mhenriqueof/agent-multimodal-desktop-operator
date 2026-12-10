@@ -1,6 +1,6 @@
 """Tests for the Brain's next-action decision."""
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
@@ -130,3 +130,39 @@ def test_context_has_no_finish_nudge_before_any_reading() -> None:
     message = _build_context("task", "A page.", [], [], None)
 
     assert "decide finish" not in message
+
+
+def _bad_request() -> BadRequestError:
+    response = MagicMock(status_code=400, headers={})
+    return BadRequestError("tool call rejected", response=response, body=None)
+
+
+@patch("agent.brain.deciding._get_llm")
+def test_decide_next_action_retries_once_with_a_tool_name_hint(mock_llm):
+    """The provider sometimes rejects a good decision because the model
+    used the action name as the tool name. One more try, with a hint,
+    recovers it without costing the loop a failed attempt."""
+    invoke = mock_llm.return_value.invoke
+    invoke.side_effect = [_bad_request(), _action()]
+
+    action = decide_next_action("Find a movie", "A browser.", [], [])
+
+    assert action == _action()
+    assert invoke.call_count == 2
+    first = invoke.call_args_list[0].args[0][1][1]
+    second = invoke.call_args_list[1].args[0][1][1]
+    assert "NextAction" not in first
+    assert "NextAction" in second
+
+
+@patch("agent.brain.deciding._get_llm")
+def test_decide_next_action_gives_up_after_the_last_attempt(mock_llm):
+    """If every attempt is rejected, the failure must surface as a
+    DecisionError, so the loop records it and does not crash."""
+    invoke = mock_llm.return_value.invoke
+    invoke.side_effect = [_bad_request(), _bad_request()]
+
+    with pytest.raises(DecisionError):
+        decide_next_action("Find a movie", "A browser.", [], [])
+
+    assert invoke.call_count == 2
