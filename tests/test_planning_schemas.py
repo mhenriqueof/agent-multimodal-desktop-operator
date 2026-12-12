@@ -101,3 +101,13 @@ def test_every_decision_except_finish_has_a_matching_step_type():
     for decision in DecisionType:
         if decision != DecisionType.FINISH:
             assert StepType(decision.value)
+
+
+def test_next_action_field_is_empty_by_default():
+    """Only search_in_field needs a field, so every other decision
+    must be valid without one."""
+    action = NextAction(
+        decision=DecisionType.FINISH, description="Done", reasoning="Done."
+    )
+
+    assert action.field == ""

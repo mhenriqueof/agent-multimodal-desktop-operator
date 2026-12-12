@@ -21,6 +21,7 @@ class StepType(str, Enum):
 
     TYPE_TEXT = "type_text"
     TYPE_AND_SUBMIT = "type_and_submit"
+    SEARCH_IN_FIELD = "search_in_field"
     CLICK = "click"
     DOUBLE_CLICK = "double_click"
     PRESS_KEY = "press_key"
@@ -42,11 +43,14 @@ class ActionStep(BaseModel):
         target: The concrete parameter for this step (e.g. text to type, an
             element to click, or a key to press). Empty string for steps that
             don't require one (e.g. read_screen).
+        field: Visual description of the box to click before typing,
+            only for search_in_field. Empty otherwise.
     """
 
     step_type: StepType
     description: str
     target: str = ""
+    field: str = ""
 
 
 class DecisionType(str, Enum):
@@ -58,6 +62,7 @@ class DecisionType(str, Enum):
 
     TYPE_TEXT = "type_text"
     TYPE_AND_SUBMIT = "type_and_submit"
+    SEARCH_IN_FIELD = "search_in_field"
     CLICK = "click"
     DOUBLE_CLICK = "double_click"
     PRESS_KEY = "press_key"
@@ -77,6 +82,9 @@ class NextAction(BaseModel):
         description: Human-readable summary of the action, for logs.
         target: The concrete parameter for the action (text to type, element
         to click, key to press, or the question to read). Empty for finish.
+        field: Visual description of the box to click, only for
+            search_in_field (e.g. "the address bar at the top of the
+            browser window"). Empty for every other decision.
         reasoning: Why this action was chosen, based on what the Brain
             was told about the screen. Used for debugging only.
     """
@@ -84,4 +92,5 @@ class NextAction(BaseModel):
     decision: DecisionType
     description: str
     target: str = ""
+    field: str = ""
     reasoning: str

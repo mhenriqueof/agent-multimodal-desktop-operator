@@ -17,6 +17,7 @@ from agent.hands.actions_graph import (
     _paste_text,
     _press_key,
     _press_shortcut,
+    _search_in_field,
     _type_and_submit,
     _type_text,
     build_graph,
@@ -462,3 +463,62 @@ def test_press_shortcut_rejects_unknown_names(mock_hotkey):
         _press_shortcut(ActionState(step=step))
 
     mock_hotkey.assert_not_called()
+
+
+def _search_in_field_state(text: str, x: int | None = 300, y: int | None = 40):
+    step = ActionStep(
+        step_type=StepType.SEARCH_IN_FIELD,
+        description="Search",
+        target=text,
+        field="the address bar",
+    )
+    return ActionState(step=step, x=x, y=y)
+
+
+@patch("agent.hands.actions_graph.pyautogui.press")
+@patch("agent.hands.actions_graph._paste_text")
+@patch("agent.hands.actions_graph.pyautogui.click")
+@patch("agent.hands.actions_graph.pyautogui.moveTo")
+@patch("agent.hands.actions_graph.pyautogui.size", return_value=(1920, 1080))
+def test_search_in_field_clicks_pastes_then_presses_enter(
+    _size, mock_move, mock_click, mock_paste, mock_press
+):
+    """A search is one action: click the box, paste, enter. Skipping the
+    screen check in between is what saves a whole iteration."""
+    result = _search_in_field(_search_in_field_state("Inception director"))
+
+    assert mock_move.call_args.args[:2] == (300, 40)
+    mock_click.assert_called_once_with()
+    mock_paste.assert_called_once_with("Inception director")
+    mock_press.assert_called_once_with("enter")
+    assert result.step_type == StepType.SEARCH_IN_FIELD
+    assert result.summary == (
+        'Searched "Inception director" in "the address bar" at (300, 40).'
+    )
+
+
+@patch("agent.hands.actions_graph.pyautogui.press")
+@patch("agent.hands.actions_graph._paste_text")
+@patch("agent.hands.actions_graph.pyautogui.click")
+def test_search_in_field_requires_text(mock_click, mock_paste, mock_press):
+    """With nothing to search, nothing must be clicked, pasted or sent."""
+    with pytest.raises(ActionError):
+        _search_in_field(_search_in_field_state(""))
+
+    mock_click.assert_not_called()
+    mock_paste.assert_not_called()
+    mock_press.assert_not_called()
+
+
+@patch("agent.hands.actions_graph.pyautogui.press")
+@patch("agent.hands.actions_graph._paste_text")
+@patch("agent.hands.actions_graph.pyautogui.click")
+def test_search_in_field_requires_coordinates(mock_click, mock_paste, mock_press):
+    """Without coordinates the box was never located, so no input
+    may be sent."""
+    with pytest.raises(ActionError):
+        _search_in_field(_search_in_field_state("gtx 1060", x=None, y=None))
+
+    mock_click.assert_not_called()
+    mock_paste.assert_not_called()
+    mock_press.assert_not_called()

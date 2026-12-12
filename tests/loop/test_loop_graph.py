@@ -884,3 +884,47 @@ def test_verify_step_checks_that_file_explorer_opened(_stable, _fraction):
     new_state = verify_step(_loop_state(StepType.OPEN_FILE_EXPLORER))
 
     assert new_state.error == "open_file_explorer had no visible effect on the screen."
+
+
+@patch("agent.loop.loop_graph._locate", return_value=(300, 40))
+def test_search_in_field_locates_the_field_not_the_text(mock_locate):
+    """The box to click is described by field, while target holds the
+    text to search, so the Eyes must be asked about the field."""
+    step = ActionStep(
+        step_type=StepType.SEARCH_IN_FIELD,
+        description="d",
+        target="gtx 1060",
+        field="the address bar",
+    )
+
+    action_state = _build_action_state(LoopState(task="t"), step)
+
+    assert mock_locate.call_args.args[1] == "the address bar"
+    assert (action_state.x, action_state.y) == (300, 40)
+    assert action_state.replace_existing is False
+
+
+def test_search_in_field_without_a_field_is_a_failed_attempt():
+    """Without a described box there is nothing to click, so the step
+    must fail with an ActionError that the loop turns into a retry."""
+    step = ActionStep(
+        step_type=StepType.SEARCH_IN_FIELD, description="d", target="gtx 1060"
+    )
+
+    with pytest.raises(ActionError):
+        _build_action_state(LoopState(task="t"), step)
+
+
+@patch("agent.loop.loop_graph._locate", return_value=(300, 40))
+def test_search_in_field_replaces_existing_text_on_retry(_locate):
+    """A retried search must replace the box's text, not add to it."""
+    step = ActionStep(
+        step_type=StepType.SEARCH_IN_FIELD,
+        description="d",
+        target="gtx 1060",
+        field="the address bar",
+    )
+
+    action_state = _build_action_state(LoopState(task="t", retries=1), step)
+
+    assert action_state.replace_existing is True

@@ -217,6 +217,40 @@ def _type_and_submit(state: ActionState) -> ActionResult:
     )
 
 
+def _search_in_field(state: ActionState) -> ActionResult:
+    """
+    Clicks a search box, pastes the step's text into it and presses enter.
+
+    The click, the paste and enter happen in one action, so a search
+    does not need a screen check between them. If the click misses the
+    box, the paste and enter have no visible effect and the loop's
+    verification flags it.
+
+    Args:
+        state: The action state, whose step target is the text to
+            search and which must carry the x and y of the box.
+
+    Returns:
+        A record of the search that was sent.
+
+    Raises:
+        ActionError: If the coordinates are missing or off-screen, or
+            there is no text to search.
+    """
+    text = state.step.target
+    if not text:
+        raise ActionError("A search_in_field step needs text in its target.")
+
+    x, y = _move_to_target(state)
+    pyautogui.click()
+    _enter_text(state)
+    pyautogui.press("enter")
+    return ActionResult(
+        step_type=StepType.SEARCH_IN_FIELD,
+        summary=f'Searched "{text}" in "{state.step.field}" at ({x}, {y}).',
+    )
+
+
 def _press_key(state: ActionState) -> ActionResult:
     """
     Presses a single key on the keyboard.
@@ -348,6 +382,8 @@ def perform_action(state: ActionState) -> ActionState:
         result = _type_text(state)
     elif step_type == StepType.TYPE_AND_SUBMIT:
         result = _type_and_submit(state)
+    elif step_type == StepType.SEARCH_IN_FIELD:
+        result = _search_in_field(state)
     elif step_type == StepType.PRESS_KEY:
         result = _press_key(state)
     elif step_type == StepType.PRESS_SHORTCUT:
