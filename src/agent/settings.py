@@ -66,3 +66,7 @@ MEMORY_FILE_PATH = "memory.json"
 MEMORY_FORMAT_VERSION = 1
 MEMORY_MAX_FACTS = 50
 MEMORY_MAX_FACT_CHARS = 200
+MEMORY_SECRET_PATTERN = (
+    r"(?i)(password|passwd|senha|token|secret|api[_ -]?key|cvv|"
+    r"credit card|cart[aã]o|\bcpf\b|sk-[a-z0-9]|[a-z0-9]{32,})"
+)

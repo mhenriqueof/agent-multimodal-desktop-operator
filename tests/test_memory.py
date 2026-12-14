@@ -58,7 +58,7 @@ def test_clean_facts_keeps_most_recent_when_over_cap():
     """The list is capped so the prompt stays small, and the newest win."""
     facts = [f"Fact {number}" for number in range(MEMORY_MAX_FACTS + 5)]
 
-    cleaned = clean_facts(facts) # type: ignore
+    cleaned = clean_facts(facts)
 
     assert len(cleaned) == MEMORY_MAX_FACTS
     assert cleaned[-1] == f"Fact {MEMORY_MAX_FACTS + 4}"
