@@ -12,7 +12,7 @@ import os
 import re
 
 from dotenv import load_dotenv
-from groq import BadRequestError
+from groq import APIError
 from langchain_core.runnables import Runnable
 from langchain_groq import ChatGroq
 from pydantic import BaseModel, SecretStr
@@ -109,8 +109,8 @@ def update_facts(task: str, actions: list[str], existing: list[str]) -> list[str
         secret.
 
     Raises:
-        RememberingError: If the model returns no usable list, or the
-            provider rejects its reply.
+        RememberingError: If the model returns no usable list, or the provider
+            request fails.
         ValueError: If the GROQ_API_KEY environment variable is not set.
     """
     done = "\n".join(f"{number}. {text}" for number, text in enumerate(actions, 1))
@@ -125,8 +125,8 @@ def update_facts(task: str, actions: list[str], existing: list[str]) -> list[str
         result = _get_llm().invoke(
             [("system", _SYSTEM_PROMPT), ("human", human_message)]
         )
-    except BadRequestError as error:
-        raise RememberingError(f"The memory update was rejected: {error}") from error
+    except APIError as error:
+        raise RememberingError(f"The memory update failed: {error}") from error
 
     if not isinstance(result, FactList):
         raise RememberingError("The model returned no usable list of facts.")
