@@ -170,7 +170,7 @@ def _get_llm() -> Runnable:
     if not api_key:
         raise ValueError("GROQ_API_KEY is not set. Add it to your .env file.")
 
-    llm = ChatGroq(model=BRAIN_MODEL, api_key=SecretStr(api_key), temperature=0) # type: ignore
+    llm = ChatGroq(model=BRAIN_MODEL, api_key=SecretStr(api_key), temperature=0)  # type: ignore
     return llm.with_structured_output(NextAction)
 
 
