@@ -1,3 +1,5 @@
+"""Tests for the long-term fact extraction."""
+
 from unittest.mock import MagicMock, patch
 
 import pytest

@@ -1,3 +1,5 @@
+"""Tests for the persistent fact store."""
+
 import json
 
 from agent.memory import clean_facts, load_facts, save_facts
