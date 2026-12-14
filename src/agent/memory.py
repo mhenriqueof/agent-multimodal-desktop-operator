@@ -10,6 +10,7 @@ is atomic, so a crash cannot destroy the stored facts.
 import json
 import logging
 import os
+from collections.abc import Sequence
 from pathlib import Path
 
 from agent.settings import (
@@ -26,7 +27,7 @@ class MemoryStoreError(Exception):
     """Raised when the facts cannot be written to disk."""
 
 
-def clean_facts(facts: list[object]) -> list[str]:
+def clean_facts(facts: Sequence[object]) -> list[str]:
     """
     Normalizes a list of facts so it is safe to store and to prompt with.
 
@@ -105,7 +106,7 @@ def save_facts(facts: list[str], path: str | Path = MEMORY_FILE_PATH) -> list[st
         MemoryStoreError: If the file cannot be written.
     """
     file = Path(path)
-    stored = clean_facts(list(facts))
+    stored = clean_facts(facts)
     payload = {"version": MEMORY_FORMAT_VERSION, "facts": stored}
     temporary = file.with_name(file.name + ".tmp")
 
