@@ -119,3 +119,28 @@ def save_facts(facts: list[str], path: str | Path = MEMORY_FILE_PATH) -> list[st
     except OSError as error:
         raise MemoryStoreError(f"Could not save the memory: {error}") from error
     return stored
+
+
+def forget_fact(number: int, path: str | Path = MEMORY_FILE_PATH) -> str:
+    """
+    Removes one stored fact, chosen by its position in the list.
+
+    Args:
+        number: The position of the fact, starting at 1, as shown by
+            the list command.
+        path: Location of the memory file.
+
+    Returns:
+        The fact that was removed.
+
+    Raises:
+        IndexError: If there is no fact with that number.
+        MemoryStoreError: If the file cannot be written.
+    """
+    facts = load_facts(path)
+    if not 1 <= number <= len(facts):
+        raise IndexError(f"There is no fact number {number}.")
+
+    removed = facts.pop(number - 1)
+    save_facts(facts, path)
+    return removed

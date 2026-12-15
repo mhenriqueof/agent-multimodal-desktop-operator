@@ -21,7 +21,7 @@ from agent.hands import actions_graph
 from agent.hands.actions_graph import ActionError
 from agent.hands.actions_schemas import ActionResult, ActionState
 from agent.loop.loop_schemas import LoopState, LoopStatus
-from agent.memory import MemoryStoreError, load_facts, save_facts
+from agent.memory.memory_store import MemoryStoreError, load_facts, save_facts
 from agent.planning_schemas import ActionStep, DecisionType, NextAction, StepType
 from agent.screen import (
     capture_screenshot,

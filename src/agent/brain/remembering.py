@@ -17,7 +17,7 @@ from langchain_core.runnables import Runnable
 from langchain_groq import ChatGroq
 from pydantic import BaseModel, SecretStr
 
-from agent.memory import clean_facts
+from agent.memory.memory_store import clean_facts
 from agent.settings import BRAIN_MODEL, MEMORY_SECRET_PATTERN
 
 load_dotenv()

@@ -2,7 +2,7 @@
 
 import json
 
-from agent.memory import clean_facts, load_facts, save_facts
+from agent.memory.memory_store import clean_facts, load_facts, save_facts
 from agent.settings import MEMORY_MAX_FACT_CHARS, MEMORY_MAX_FACTS
 
 
