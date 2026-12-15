@@ -72,7 +72,7 @@ def _get_llm() -> ChatGroq:
     if not api_key:
         raise ValueError("GROQ_API_KEY is not set. Add it to your .env file.")
 
-    return ChatGroq(model=BRAIN_MODEL, api_key=SecretStr(api_key), temperature=0)
+    return ChatGroq(model=BRAIN_MODEL, api_key=SecretStr(api_key), temperature=0)  # type: ignore
 
 
 def compose_answer_text(task: str, observations: list[str], actions: list[str]) -> str:

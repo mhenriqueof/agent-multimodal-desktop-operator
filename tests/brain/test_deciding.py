@@ -119,7 +119,7 @@ def test_decide_does_not_hide_other_provider_errors() -> None:
 
 def test_context_nudges_to_finish_when_something_was_read() -> None:
     """With readings in hand, the Brain must be reminded it can finish."""
-    message = _build_context("task", "A page.", [], ["Christopher Nolan"], None)
+    message = _build_context("task", "A page.", [], ["Christopher Nolan"], None, [])
 
     assert "You have read 1 thing(s)" in message
     assert "decide finish" in message
@@ -127,9 +127,26 @@ def test_context_nudges_to_finish_when_something_was_read() -> None:
 
 def test_context_has_no_finish_nudge_before_any_reading() -> None:
     """Nothing read yet means nothing to finish from, so no nudge."""
-    message = _build_context("task", "A page.", [], [], None)
+    message = _build_context("task", "A page.", [], [], None, [])
 
     assert "decide finish" not in message
+
+
+def test_build_context_includes_remembered_facts():
+    """The Brain can only use facts it is shown, and they must be marked as hints."""
+    context = _build_context(
+        "open folder", "desktop", [], [], None, ["Steam is in the Start menu"]
+    )
+
+    assert "Steam is in the Start menu" in context
+    assert "hints" in context
+
+
+def test_build_context_omits_facts_section_when_empty():
+    """An empty memory must not add noise to the prompt."""
+    context = _build_context("open folder", "desktop", [], [], None, [])
+
+    assert "Remembered facts" not in context
 
 
 def _bad_request() -> BadRequestError:

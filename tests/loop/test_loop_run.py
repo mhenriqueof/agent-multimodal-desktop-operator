@@ -83,6 +83,13 @@ def world():
         )
 
 
+@pytest.fixture(autouse=True)
+def _no_memory_update():
+    """Keeps every run test away from the real memory file and Groq."""
+    with patch("agent.loop.loop_graph.remember_run"):
+        yield
+
+
 def _sent_step_types(world) -> list[StepType]:
     calls = world.actions.return_value.invoke.call_args_list
     return [c.args[0].step.step_type for c in calls]

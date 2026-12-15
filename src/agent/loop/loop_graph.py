@@ -12,6 +12,7 @@ from langgraph.graph import END, StateGraph
 
 from agent.brain.answering import AnswerError, compose_answer_text
 from agent.brain.deciding import DecisionError, decide_next_action
+from agent.brain.remembering import RememberingError, update_facts
 from agent.eyes import reading_graph, vision_graph
 from agent.eyes.reading_schemas import ReadingState
 from agent.eyes.vision_graph import VisionError
@@ -20,6 +21,7 @@ from agent.hands import actions_graph
 from agent.hands.actions_graph import ActionError
 from agent.hands.actions_schemas import ActionResult, ActionState
 from agent.loop.loop_schemas import LoopState, LoopStatus
+from agent.memory.memory_store import MemoryStoreError, load_facts, save_facts
 from agent.planning_schemas import ActionStep, DecisionType, NextAction, StepType
 from agent.screen import (
     capture_screenshot,
@@ -53,6 +55,7 @@ _VERIFIED_STEP_TYPES = frozenset(
         StepType.OPEN_FILE_EXPLORER,
     }
 )
+_UNTRUSTED_STEP_TYPES = frozenset({StepType.READ_SCREEN, StepType.SPEAK})
 
 logger = logging.getLogger(__name__)
 
@@ -307,6 +310,7 @@ def decide_step(state: LoopState) -> LoopState:
             history=[record.summary for record in state.history],
             observations=state.observations,
             last_error=_with_repeat_warning(state),
+            facts=load_facts(),
         )
     except DecisionError as error:
         return state.model_copy(
@@ -478,29 +482,6 @@ def build_graph():
         progress_routes,  # type: ignore
     )
     return graph.compile()
-
-
-def run_loop(task: str) -> LoopState:
-    """
-    Runs the whole agent loop for a task.
-
-    Args:
-        task: The raw text task from the user.
-
-    Returns:
-        The final loop state. Check `status` to see whether the run is
-        DONE or FAILED, and `error` for the reason if it failed.
-
-    Raises:
-        GraphRecursionError: If the run exceeds LOOP_RECURSION_LIMIT steps.
-        ScreenCaptureError: If old screenshots cannot be deleted.
-    """
-    clear_screenshots()
-    output = build_graph().invoke(
-        LoopState(task=task),
-        {"recursion_limit": LOOP_RECURSION_LIMIT},
-    )
-    return LoopState.model_validate(output)
 
 
 def read_screen_step(state: LoopState) -> LoopState:
@@ -730,3 +711,66 @@ def route_decision(state: LoopState) -> str:
     if action.decision == DecisionType.READ_SCREEN:
         return "read"
     return "act"
+
+
+def remember_run(state: LoopState) -> None:
+    """
+    Updates the long-term memory after a finished run.
+
+    Only a DONE run teaches anything. Records that carry text read from
+    the screen (read_screen and the spoken answer) are left out, so
+    web page content never reaches the memory. A failure is logged and
+    never raised, because the task itself already succeeded.
+
+    Args:
+        state: The final loop state of the run.
+    """
+    if state.status != LoopStatus.DONE:
+        return
+
+    actions = [
+        record.summary
+        for record in state.history
+        if record.step_type not in _UNTRUSTED_STEP_TYPES
+    ]
+    try:
+        existing = load_facts()
+        updated = update_facts(state.task, actions, existing)
+        if updated == existing:
+            return
+        save_facts(updated)
+    except (RememberingError, MemoryStoreError) as error:
+        logger.warning("Memory was not updated: %s", error)
+        return
+
+    for fact in updated:
+        if fact not in existing:
+            logger.info("remembered: %s", fact)
+    for fact in existing:
+        if fact not in updated:
+            logger.info("forgot: %s", fact)
+
+
+def run_loop(task: str) -> LoopState:
+    """
+    Runs the whole agent loop for a task. A DONE run also updates the long-term memory.
+
+    Args:
+        task: The raw text task from the user.
+
+    Returns:
+        The final loop state. Check `status` to see whether the run is
+        DONE or FAILED, and `error` for the reason if it failed.
+
+    Raises:
+        GraphRecursionError: If the run exceeds LOOP_RECURSION_LIMIT steps.
+        ScreenCaptureError: If old screenshots cannot be deleted.
+    """
+    clear_screenshots()
+    output = build_graph().invoke(
+        LoopState(task=task),
+        {"recursion_limit": LOOP_RECURSION_LIMIT},
+    )
+    final_state = LoopState.model_validate(output)
+    remember_run(final_state)
+    return final_state
