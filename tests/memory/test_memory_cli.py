@@ -4,8 +4,8 @@ from unittest.mock import patch
 
 import pytest
 
-from agent.memory.memory_store import forget_fact, save_facts
 from agent.memory.memory_cli import main
+from agent.memory.memory_store import forget_fact, save_facts
 
 
 def test_forget_fact_removes_the_chosen_fact(tmp_path):
