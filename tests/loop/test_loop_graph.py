@@ -472,6 +472,7 @@ def test_decide_step_stores_the_decision_and_counts_the_iteration(mock_decide):
         history=["Clicked at (842, 402)."],
         observations=["The score is 91."],
         last_error=None,
+        facts=[],
     )
     assert new_state.next_action == _next_action()
     assert new_state.iteration == 1

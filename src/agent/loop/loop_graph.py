@@ -310,6 +310,7 @@ def decide_step(state: LoopState) -> LoopState:
             history=[record.summary for record in state.history],
             observations=state.observations,
             last_error=_with_repeat_warning(state),
+            facts=load_facts(),
         )
     except DecisionError as error:
         return state.model_copy(
