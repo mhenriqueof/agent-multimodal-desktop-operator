@@ -79,6 +79,13 @@ def test_act_on_step_requires_a_plan():
         act_on_step(LoopState(task="Find the cheapest GTX 1060"))
 
 
+@pytest.fixture(autouse=True)
+def _no_real_memory():
+    """Keeps the loop tests independent of the real memory file."""
+    with patch("agent.loop.loop_graph.load_facts", return_value=[]):
+        yield
+
+
 @patch("agent.loop.loop_graph.actions_graph.build_graph")
 @patch("agent.loop.loop_graph.vision_graph.build_graph")
 def test_act_on_step_locates_then_clicks_and_records_it(mock_vision, mock_actions):
@@ -453,8 +460,11 @@ def _next_action() -> NextAction:
     )
 
 
+@patch("agent.loop.loop_graph.load_facts", return_value=["Steam is in the Start menu"])
 @patch("agent.loop.loop_graph.decide_next_action", return_value=_next_action())
-def test_decide_step_stores_the_decision_and_counts_the_iteration(mock_decide):
+def test_decide_step_stores_the_decision_and_counts_the_iteration(
+    mock_decide, mock_load_facts
+):
     """The Brain's choice is kept for the nodes that act on it, and the
     counter that stops a run without progress goes up."""
     state = _decided_state(
@@ -472,7 +482,7 @@ def test_decide_step_stores_the_decision_and_counts_the_iteration(mock_decide):
         history=["Clicked at (842, 402)."],
         observations=["The score is 91."],
         last_error=None,
-        facts=[],
+        facts=["Steam is in the Start menu"],
     )
     assert new_state.next_action == _next_action()
     assert new_state.iteration == 1
