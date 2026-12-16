@@ -70,3 +70,24 @@ MEMORY_SECRET_PATTERN = (
     r"(?i)(password|passwd|senha|token|secret|api[_ -]?key|cvv|"
     r"credit card|cart[aã]o|\bcpf\b|sk-[a-z0-9]|[a-z0-9]{32,})"
 )
+
+SPEECH_VOICES = {
+    "pt": "pt-BR-FranciscaNeural",
+    "en": "en-US-AriaNeural",
+}
+LANGUAGE_PORTUGUESE_LETTERS = frozenset("ãõçáéíóúâêôà")
+LANGUAGE_PORTUGUESE_WORDS = frozenset(
+    {
+        "o", "de", "da", "para", "pelo", "pela", "na", "nas", "um", "uma",
+        "que", "meu", "minha", "abra", "abrir", "pesquise", "pesquisar",
+        "procure", "encontre", "qual", "quais", "quem", "quanto", "quantos",
+        "sobre", "mais", "barato", "preco", "onde", "como", "quero",
+    }
+)  # fmt: skip
+LANGUAGE_ENGLISH_WORDS = frozenset(
+    {
+        "the", "of", "for", "and", "to", "is", "what", "who", "which", "how",
+        "open", "search", "find", "folder", "on", "in", "my", "cheapest",
+        "price", "score",
+    }
+)  # fmt: skip
