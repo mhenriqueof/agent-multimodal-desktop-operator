@@ -949,3 +949,56 @@ def test_search_in_field_replaces_existing_text_on_retry(_locate):
     action_state = _build_action_state(LoopState(task="t", retries=1), step)
 
     assert action_state.replace_existing is True
+
+
+@pytest.mark.parametrize(
+    ("decision", "target", "field"),
+    [
+        (
+            DecisionType.SEARCH_IN_FIELD,
+            "curriculo",
+            "the search box of the File Explorer window",
+        ),
+        (
+            DecisionType.CLICK,
+            "the address bar at the top of the File Explorer window",
+            "",
+        ),
+    ],
+)
+@patch("agent.loop.loop_graph.decide_next_action")
+def test_decide_step_rejects_explorer_address_and_search_boxes(
+    mock_decide, decision, target, field
+):
+    """A weak Brain ignores the prompt rule, so the code must enforce it
+    and hand the reason back for the next attempt."""
+    mock_decide.return_value = NextAction(
+        decision=decision,
+        description="A step",
+        target=target,
+        field=field,
+        reasoning="Because.",
+    )
+
+    new_state = decide_step(_decided_state())
+
+    assert new_state.next_action is None
+    assert "sidebar" in (new_state.error or "")
+    assert new_state.iteration == 0
+
+
+@patch("agent.loop.loop_graph.decide_next_action")
+def test_decide_step_allows_the_browser_address_bar(mock_decide):
+    """The guard is only for File Explorer. Web searches must still work."""
+    mock_decide.return_value = NextAction(
+        decision=DecisionType.SEARCH_IN_FIELD,
+        description="A step",
+        target="gta 6 metacritic",
+        field="the address bar at the top of the browser window",
+        reasoning="Because.",
+    )
+
+    new_state = decide_step(_decided_state())
+
+    assert new_state.next_action is not None
+    assert new_state.error is None
