@@ -39,6 +39,13 @@ from agent.settings import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _no_real_memory():
+    """Keeps the loop tests independent of the real memory file."""
+    with patch("agent.loop.loop_graph.load_facts", return_value=[]):
+        yield
+
+
 def _loop_state(
     step_type: StepType = StepType.CLICK,
     target: str = "the search bar at the top of the page",
@@ -212,7 +219,7 @@ def test_verify_step_requires_a_before_screenshot(mock_stable):
     """Without the "before" image there is nothing to compare, which
     means the observe node was skipped. That is a bug, so it raises."""
     with pytest.raises(LoopError):
-        verify_step(_loop_state(screenshot_path=None))
+        verify_step(_loop_state(step_type=StepType.PRESS_KEY, screenshot_path=None))
 
     mock_stable.assert_not_called()
 
@@ -222,7 +229,7 @@ def test_verify_step_requires_a_before_screenshot(mock_stable):
 def test_verify_step_accepts_a_screen_that_reacted(_stable, _fraction):
     """A visible change means the input landed. The screenshots are
     rotated so the next step starts from the newest one."""
-    new_state = verify_step(_loop_state())
+    new_state = verify_step(_loop_state(step_type=StepType.PRESS_KEY))
 
     assert new_state.error is None
     assert new_state.screenshot_path == "after.png"
@@ -248,9 +255,19 @@ def test_verify_step_records_an_error_when_nothing_changed(_stable, _fraction):
 def test_verify_step_treats_the_threshold_as_no_reaction(_stable, _fraction):
     """A change exactly at the threshold is still too small, which
     matches how "stable" is defined elsewhere."""
-    new_state = verify_step(_loop_state())
+    new_state = verify_step(_loop_state(step_type=StepType.PRESS_KEY))
 
     assert new_state.error is not None
+
+
+@patch("agent.loop.loop_graph.wait_until_stable")
+def test_verify_step_skips_plain_clicks(mock_stable):
+    """Clicking an already-focused element changes no pixels, so a plain
+    click must not be flagged as having no visible effect."""
+    new_state = verify_step(_loop_state(step_type=StepType.CLICK))
+
+    assert new_state.error is None
+    mock_stable.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -453,8 +470,11 @@ def _next_action() -> NextAction:
     )
 
 
+@patch("agent.loop.loop_graph.load_facts", return_value=["Steam is in the Start menu"])
 @patch("agent.loop.loop_graph.decide_next_action", return_value=_next_action())
-def test_decide_step_stores_the_decision_and_counts_the_iteration(mock_decide):
+def test_decide_step_stores_the_decision_and_counts_the_iteration(
+    mock_decide, mock_load_facts
+):
     """The Brain's choice is kept for the nodes that act on it, and the
     counter that stops a run without progress goes up."""
     state = _decided_state(
@@ -472,7 +492,7 @@ def test_decide_step_stores_the_decision_and_counts_the_iteration(mock_decide):
         history=["Clicked at (842, 402)."],
         observations=["The score is 91."],
         last_error=None,
-        facts=[],
+        facts=["Steam is in the Start menu"],
     )
     assert new_state.next_action == _next_action()
     assert new_state.iteration == 1
@@ -929,3 +949,56 @@ def test_search_in_field_replaces_existing_text_on_retry(_locate):
     action_state = _build_action_state(LoopState(task="t", retries=1), step)
 
     assert action_state.replace_existing is True
+
+
+@pytest.mark.parametrize(
+    ("decision", "target", "field"),
+    [
+        (
+            DecisionType.SEARCH_IN_FIELD,
+            "curriculo",
+            "the search box of the File Explorer window",
+        ),
+        (
+            DecisionType.CLICK,
+            "the address bar at the top of the File Explorer window",
+            "",
+        ),
+    ],
+)
+@patch("agent.loop.loop_graph.decide_next_action")
+def test_decide_step_rejects_explorer_address_and_search_boxes(
+    mock_decide, decision, target, field
+):
+    """A weak Brain ignores the prompt rule, so the code must enforce it
+    and hand the reason back for the next attempt."""
+    mock_decide.return_value = NextAction(
+        decision=decision,
+        description="A step",
+        target=target,
+        field=field,
+        reasoning="Because.",
+    )
+
+    new_state = decide_step(_decided_state())
+
+    assert new_state.next_action is None
+    assert "sidebar" in (new_state.error or "")
+    assert new_state.iteration == 0
+
+
+@patch("agent.loop.loop_graph.decide_next_action")
+def test_decide_step_allows_the_browser_address_bar(mock_decide):
+    """The guard is only for File Explorer. Web searches must still work."""
+    mock_decide.return_value = NextAction(
+        decision=DecisionType.SEARCH_IN_FIELD,
+        description="A step",
+        target="gta 6 metacritic",
+        field="the address bar at the top of the browser window",
+        reasoning="Because.",
+    )
+
+    new_state = decide_step(_decided_state())
+
+    assert new_state.next_action is not None
+    assert new_state.error is None

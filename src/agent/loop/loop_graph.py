@@ -44,7 +44,6 @@ from agent.speech import say
 
 _VERIFIED_STEP_TYPES = frozenset(
     {
-        StepType.CLICK,
         StepType.DOUBLE_CLICK,
         StepType.TYPE_TEXT,
         StepType.TYPE_AND_SUBMIT,
@@ -266,6 +265,39 @@ def _with_repeat_warning(state: LoopState) -> str | None:
     return f"{state.error} {warning}" if state.error else warning
 
 
+def _explorer_guard_error(action: NextAction) -> str | None:
+    """
+    Rejects decisions that use the address bar or search box of File Explorer.
+
+    Folders are opened like a person would: the sidebar first, then
+    double clicks. A weaker Brain ignores this rule in its prompt, so
+    it is also enforced here, in code.
+
+    Args:
+        action: The action the Brain chose.
+
+    Returns:
+        A message telling the Brain what to do instead, or None if the
+        decision is allowed.
+    """
+    if action.decision == DecisionType.SEARCH_IN_FIELD:
+        described = action.field
+    elif action.decision == DecisionType.CLICK:
+        described = action.target
+    else:
+        return None
+
+    text = described.lower()
+    mentions_box = any(w in text for w in ("address bar", "search box", "search bar"))
+    if "explorer" not in text or not mentions_box:
+        return None
+    return (
+        "Do not use the address bar or the search box of File Explorer. "
+        "Click the first folder of the path in the sidebar, then "
+        "double_click each next folder in the main pane."
+    )
+
+
 def decide_step(state: LoopState) -> LoopState:
     """
     Node: asks the Brain for the next action.
@@ -276,6 +308,8 @@ def decide_step(state: LoopState) -> LoopState:
     If the screen could not be described, no decision is made, because
     it would rest on an outdated screen. If the run already used all of
     its iterations, it is marked FAILED without asking the Brain.
+    A decision that uses the address bar or search box of File Explorer
+    is rejected and recorded in error.
 
     Args:
         state: The current loop state, holding the screen description.
@@ -315,6 +349,12 @@ def decide_step(state: LoopState) -> LoopState:
     except DecisionError as error:
         return state.model_copy(
             update={"next_action": None, "error": f"decide failed: {error}"}
+        )
+
+    guard_error = _explorer_guard_error(action)
+    if guard_error is not None:
+        return state.model_copy(
+            update={"next_action": None, "error": f"decision rejected: {guard_error}"}
         )
 
     key = _decision_key(action)
@@ -380,7 +420,7 @@ def verify_step(state: LoopState) -> LoopState:
     Node: checks that the last action had a visible effect on the screen.
 
     Waits until the screen is stable, then compares it with the screenshot
-    taken before the action. Only the steps that send input (click, type_text,
+    taken before the action. Only the steps that send input (type_text,
     type_and_submit and press_key) are verified. If the action already failed,
     or the step type sends no input, the state is returned as it is.
 

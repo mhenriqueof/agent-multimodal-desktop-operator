@@ -9,6 +9,7 @@ from agent.brain.remembering import (
     FactList,
     RememberingError,
     reject_secrets,
+    reject_tool_facts,
     update_facts,
 )
 
@@ -35,24 +36,26 @@ def test_reject_secrets_drops_sensitive_facts_and_keeps_the_rest():
 def test_update_facts_returns_the_models_list(mock_get_llm):
     """The caller gets the full updated list, so outdated facts can be dropped."""
     mock_get_llm.return_value = _mock_llm(
-        FactList(facts=["Steam is in the Start menu"])
+        FactList(facts=["The resume folder is in Documents"])
     )
 
-    result = update_facts("open steam", ["Opened the Start menu."], [])
+    result = update_facts("open resume", ["Opened File Explorer."], [])
 
-    assert result == ["Steam is in the Start menu"]
+    assert result == ["The resume folder is in Documents"]
 
 
 @patch("agent.brain.remembering._get_llm")
 def test_update_facts_filters_secrets_from_the_models_list(mock_get_llm):
     """A fact with a secret must be dropped even if the model returns it."""
     mock_get_llm.return_value = _mock_llm(
-        FactList(facts=["The login password is 1234", "Steam is in the Start menu"])
+        FactList(
+            facts=["The login password is 1234", "The resume folder is in Documents"]
+        )
     )
 
-    result = update_facts("open steam", [], [])
+    result = update_facts("open resume", [], [])
 
-    assert result == ["Steam is in the Start menu"]
+    assert result == ["The resume folder is in Documents"]
 
 
 @patch("agent.brain.remembering._get_llm")
@@ -88,3 +91,38 @@ def test_update_facts_wraps_provider_rejection(mock_get_llm):
 
     with pytest.raises(RememberingError):
         update_facts("task", [], [])
+
+
+def test_reject_tool_facts_drops_new_facts_about_the_agents_tools():
+    """How the agent opens things is not knowledge about the user's computer,
+    and it competes with the agent's own actions."""
+    facts = [
+        "The resume folder is in Documents",
+        "File Explorer can be opened from the Start menu.",
+    ]
+
+    assert reject_tool_facts(facts, []) == ["The resume folder is in Documents"]
+
+
+def test_reject_tool_facts_keeps_facts_that_were_already_stored():
+    """A fact the user edited or kept must never be removed by this filter."""
+    existing = ["File Explorer opens from the Start menu icon."]
+
+    assert reject_tool_facts(existing, existing) == existing
+
+
+@patch("agent.brain.remembering._get_llm")
+def test_update_facts_drops_new_facts_about_the_agents_tools(mock_get_llm):
+    """The filter must be wired into update_facts, not just exist."""
+    mock_get_llm.return_value = _mock_llm(
+        FactList(
+            facts=[
+                "File Explorer opens from the Start menu.",
+                "The resume folder is in Documents",
+            ]
+        )
+    )
+
+    result = update_facts("open resume", [], [])
+
+    assert result == ["The resume folder is in Documents"]
