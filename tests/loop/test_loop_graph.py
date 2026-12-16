@@ -39,6 +39,13 @@ from agent.settings import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _no_real_memory():
+    """Keeps the loop tests independent of the real memory file."""
+    with patch("agent.loop.loop_graph.load_facts", return_value=[]):
+        yield
+
+
 def _loop_state(
     step_type: StepType = StepType.CLICK,
     target: str = "the search bar at the top of the page",
@@ -77,13 +84,6 @@ def test_act_on_step_requires_a_plan():
     the loop, not a failed attempt, so it must raise."""
     with pytest.raises(LoopError):
         act_on_step(LoopState(task="Find the cheapest GTX 1060"))
-
-
-@pytest.fixture(autouse=True)
-def _no_real_memory():
-    """Keeps the loop tests independent of the real memory file."""
-    with patch("agent.loop.loop_graph.load_facts", return_value=[]):
-        yield
 
 
 @patch("agent.loop.loop_graph.actions_graph.build_graph")
@@ -219,7 +219,7 @@ def test_verify_step_requires_a_before_screenshot(mock_stable):
     """Without the "before" image there is nothing to compare, which
     means the observe node was skipped. That is a bug, so it raises."""
     with pytest.raises(LoopError):
-        verify_step(_loop_state(screenshot_path=None))
+        verify_step(_loop_state(step_type=StepType.PRESS_KEY, screenshot_path=None))
 
     mock_stable.assert_not_called()
 
@@ -229,7 +229,7 @@ def test_verify_step_requires_a_before_screenshot(mock_stable):
 def test_verify_step_accepts_a_screen_that_reacted(_stable, _fraction):
     """A visible change means the input landed. The screenshots are
     rotated so the next step starts from the newest one."""
-    new_state = verify_step(_loop_state())
+    new_state = verify_step(_loop_state(step_type=StepType.PRESS_KEY))
 
     assert new_state.error is None
     assert new_state.screenshot_path == "after.png"
@@ -255,9 +255,19 @@ def test_verify_step_records_an_error_when_nothing_changed(_stable, _fraction):
 def test_verify_step_treats_the_threshold_as_no_reaction(_stable, _fraction):
     """A change exactly at the threshold is still too small, which
     matches how "stable" is defined elsewhere."""
-    new_state = verify_step(_loop_state())
+    new_state = verify_step(_loop_state(step_type=StepType.PRESS_KEY))
 
     assert new_state.error is not None
+
+
+@patch("agent.loop.loop_graph.wait_until_stable")
+def test_verify_step_skips_plain_clicks(mock_stable):
+    """Clicking an already-focused element changes no pixels, so a plain
+    click must not be flagged as having no visible effect."""
+    new_state = verify_step(_loop_state(step_type=StepType.CLICK))
+
+    assert new_state.error is None
+    mock_stable.assert_not_called()
 
 
 @pytest.mark.parametrize(

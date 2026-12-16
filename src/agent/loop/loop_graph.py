@@ -44,7 +44,6 @@ from agent.speech import say
 
 _VERIFIED_STEP_TYPES = frozenset(
     {
-        StepType.CLICK,
         StepType.DOUBLE_CLICK,
         StepType.TYPE_TEXT,
         StepType.TYPE_AND_SUBMIT,
@@ -380,7 +379,7 @@ def verify_step(state: LoopState) -> LoopState:
     Node: checks that the last action had a visible effect on the screen.
 
     Waits until the screen is stable, then compares it with the screenshot
-    taken before the action. Only the steps that send input (click, type_text,
+    taken before the action. Only the steps that send input (type_text,
     type_and_submit and press_key) are verified. If the action already failed,
     or the step type sends no input, the state is returned as it is.
 
