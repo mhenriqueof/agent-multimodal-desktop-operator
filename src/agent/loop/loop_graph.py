@@ -46,7 +46,6 @@ _VERIFIED_STEP_TYPES = frozenset(
     {
         StepType.DOUBLE_CLICK,
         StepType.TYPE_TEXT,
-        StepType.TYPE_AND_SUBMIT,
         StepType.SEARCH_IN_FIELD,
         StepType.PRESS_KEY,
         StepType.PRESS_SHORTCUT,
@@ -169,7 +168,7 @@ def _build_action_state(state: LoopState, step: ActionStep) -> ActionState:
             raise ActionError("A search_in_field step needs a field to click.")
         x, y = _locate(state, step.field)
         return ActionState(step=step, x=x, y=y, replace_existing=state.retries > 0)
-    if step.step_type in (StepType.TYPE_TEXT, StepType.TYPE_AND_SUBMIT):
+    if step.step_type == StepType.TYPE_TEXT:
         return ActionState(step=step, replace_existing=state.retries > 0)
     return ActionState(step=step)
 
@@ -420,8 +419,8 @@ def verify_step(state: LoopState) -> LoopState:
     Node: checks that the last action had a visible effect on the screen.
 
     Waits until the screen is stable, then compares it with the screenshot
-    taken before the action. Only the steps that send input (type_text,
-    type_and_submit and press_key) are verified. If the action already failed,
+    taken before the action. Only the steps that send input (type_text
+    and press_key) are verified. If the action already failed,
     or the step type sends no input, the state is returned as it is.
 
     This only detects whether the screen reacted at all, not whether it

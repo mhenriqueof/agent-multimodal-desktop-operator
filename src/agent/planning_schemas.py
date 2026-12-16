@@ -20,7 +20,6 @@ class StepType(str, Enum):
     """
 
     TYPE_TEXT = "type_text"
-    TYPE_AND_SUBMIT = "type_and_submit"
     SEARCH_IN_FIELD = "search_in_field"
     CLICK = "click"
     DOUBLE_CLICK = "double_click"
@@ -61,7 +60,6 @@ class DecisionType(str, Enum):
     """
 
     TYPE_TEXT = "type_text"
-    TYPE_AND_SUBMIT = "type_and_submit"
     SEARCH_IN_FIELD = "search_in_field"
     CLICK = "click"
     DOUBLE_CLICK = "double_click"

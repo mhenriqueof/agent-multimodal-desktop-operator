@@ -732,7 +732,6 @@ def test_record_progress_fails_the_run_when_failures_run_out():
         (DecisionType.READ_SCREEN, "read"),
         (DecisionType.CLICK, "act"),
         (DecisionType.TYPE_TEXT, "act"),
-        (DecisionType.TYPE_AND_SUBMIT, "act"),
         (DecisionType.PRESS_KEY, "act"),
     ],
 )
@@ -870,17 +869,6 @@ def test_decide_step_exempts_scrolling_keys_from_the_limit(mock_decide):
     new_state = decide_step(state)
 
     assert new_state.status == LoopStatus.RUNNING
-
-
-def test_type_and_submit_replaces_existing_text_on_retry():
-    """A retried search must replace the field's text, not add to it."""
-    step = ActionStep(
-        step_type=StepType.TYPE_AND_SUBMIT, description="d", target="gtx 1060"
-    )
-
-    action_state = _build_action_state(LoopState(task="t", retries=1), step)
-
-    assert action_state.replace_existing is True
 
 
 @patch("agent.loop.loop_graph._locate", return_value=(300, 400))

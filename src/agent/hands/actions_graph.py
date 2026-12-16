@@ -196,27 +196,6 @@ def _type_text(state: ActionState) -> ActionResult:
     )
 
 
-def _type_and_submit(state: ActionState) -> ActionResult:
-    """
-    Types the step's target text and presses enter right after.
-
-    Args:
-        state: The action state, whose step target is the text to type.
-
-    Returns:
-        A record of the text that was typed and submitted.
-
-    Raises:
-        ActionError: If there is no text to type.
-    """
-    text = _enter_text(state)
-    pyautogui.press("enter")
-    return ActionResult(
-        step_type=StepType.TYPE_AND_SUBMIT,
-        summary=f'Typed "{text}" and pressed enter.',
-    )
-
-
 def _search_in_field(state: ActionState) -> ActionResult:
     """
     Clicks a search box, pastes the step's text into it and presses enter.
@@ -380,8 +359,6 @@ def perform_action(state: ActionState) -> ActionState:
         result = _double_click(state)
     elif step_type == StepType.TYPE_TEXT:
         result = _type_text(state)
-    elif step_type == StepType.TYPE_AND_SUBMIT:
-        result = _type_and_submit(state)
     elif step_type == StepType.SEARCH_IN_FIELD:
         result = _search_in_field(state)
     elif step_type == StepType.PRESS_KEY:
