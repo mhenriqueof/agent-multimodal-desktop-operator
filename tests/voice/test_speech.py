@@ -8,10 +8,12 @@ never loses the answer: it is printed instead.
 
 from unittest.mock import patch
 
+import pytest
+
 from agent.settings import SPEECH_VOICES
 from agent.voice.language import Language
 from agent.voice.playback import PlaybackError
-from agent.voice.speech import say
+from agent.voice.speech import say, speak
 from agent.voice.synthesis import SynthesisError
 
 
@@ -63,3 +65,15 @@ def test_say_prints_the_text_when_playback_fails(mock_synthesize, mock_play, cap
     say("Hello")
 
     assert capsys.readouterr().out.strip() == "Hello"
+
+
+@patch("agent.voice.speech.play_audio")
+@patch("agent.voice.speech.synthesize_to_file", side_effect=SynthesisError("offline"))
+def test_speak_reports_the_failure_instead_of_printing(
+    mock_synthesize, mock_play, capsys
+):
+    """The narrator needs the error, and must never print the description."""
+    with pytest.raises(SynthesisError):
+        speak("Hello")
+
+    assert capsys.readouterr().out == ""
