@@ -9,12 +9,14 @@ without touching business logic.
 BRAIN_MODEL = "openai/gpt-oss-120b"
 EYES_MODEL = "nvidia/nemotron-3.5-super-vl:free"
 
+
 _MAX_TOOL_CALL_ATTEMPTS = 2
 _TOOL_NAME_HINT = (
     "\n\nCall the tool named NextAction exactly. The action you chose "
     "goes in its 'decision' field, never in the tool name."
 )
 BRAIN_MAX_TOOL_CALL_ATTEMPTS = 2
+
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 EYES_REQUEST_TIMEOUT_SECONDS = 120.0
@@ -31,6 +33,7 @@ EYES_SCREEN_DESCRIPTION_QUESTION = (
 )
 EYES_RAW_REPLY_EXCERPT_CHARS = 300
 
+
 ACTIONS_MOVE_DURATION_SECONDS = 0.3
 ACTIONS_PAUSE_SECONDS = 0.5
 ACTIONS_CLIPBOARD_DELAY_SECONDS = 0.1
@@ -46,11 +49,13 @@ ACTIONS_ALLOWED_SHORTCUTS = {
     "back": ("alt", "left"),
 }
 
+
 SCREEN_COMPARE_SIZE = (480, 270)
 SCREEN_COMPARE_PIXEL_TOLERANCE = 25
 SCREEN_STABLE_MAX_CHANGE = 0.001
 SCREEN_STABLE_INTERVAL_SECONDS = 0.5
 SCREEN_STABLE_TIMEOUT_SECONDS = 10.0
+
 
 LOOP_MAX_STEP_RETRIES = 2
 LOOP_SCREENSHOT_DIR = "screenshots"
@@ -62,6 +67,7 @@ LOOP_REPEAT_WARNING_COUNT = 2
 LOOP_REPEAT_FAIL_COUNT = 4
 LOOP_REPEAT_EXEMPT_KEYS = frozenset({"pagedown", "pageup"})
 
+
 MEMORY_FILE_PATH = "memory.json"
 MEMORY_FORMAT_VERSION = 1
 MEMORY_MAX_FACTS = 50
@@ -70,6 +76,7 @@ MEMORY_SECRET_PATTERN = (
     r"(?i)(password|passwd|senha|token|secret|api[_ -]?key|cvv|"
     r"credit card|cart[aã]o|\bcpf\b|sk-[a-z0-9]|[a-z0-9]{32,})"
 )
+
 
 SPEECH_VOICES = {
     "pt": "pt-BR-FranciscaNeural",
@@ -91,3 +98,5 @@ LANGUAGE_ENGLISH_WORDS = frozenset(
         "price", "score",
     }
 )  # fmt: skip
+SPEECH_SYNTHESIS_TIMEOUT_SECONDS = 20.0
+SPEECH_AUDIO_FILE_NAME = "speech.mp3"

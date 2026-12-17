@@ -40,7 +40,7 @@ from agent.settings import (
     LOOP_REPEAT_FAIL_COUNT,
     LOOP_REPEAT_WARNING_COUNT,
 )
-from agent.speech import say
+from agent.voice.speech import say
 
 _VERIFIED_STEP_TYPES = frozenset(
     {
