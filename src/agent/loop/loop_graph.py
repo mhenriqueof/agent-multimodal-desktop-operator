@@ -41,6 +41,7 @@ from agent.settings import (
     LOOP_REPEAT_WARNING_COUNT,
 )
 from agent.voice.language import detect_language
+from agent.voice.narration import narrator
 from agent.voice.speech import say
 
 _VERIFIED_STEP_TYPES = frozenset(
@@ -374,6 +375,8 @@ def decide_step(state: LoopState) -> LoopState:
     if count >= LOOP_REPEAT_FAIL_COUNT and not exempt:
         update["status"] = LoopStatus.FAILED
         update["error"] = f"The Brain made the same decision {count} times: {key}."
+    elif action.decision != DecisionType.FINISH:
+        narrator.narrate(action.description, state.language)
     return state.model_copy(update=update)
 
 
@@ -608,6 +611,7 @@ def finish_step(state: LoopState) -> LoopState:
     except AnswerError as error:
         return state.model_copy(update={"error": f"finish failed: {error}"})
 
+    narrator.wait_until_quiet()
     say(answer, state.language)
     record = ActionResult(
         step_type=StepType.SPEAK,
@@ -811,6 +815,7 @@ def run_loop(task: str) -> LoopState:
         LoopState(task=task, language=detect_language(task)),
         {"recursion_limit": LOOP_RECURSION_LIMIT},
     )
+    narrator.wait_until_quiet()
     final_state = LoopState.model_validate(output)
     remember_run(final_state)
     return final_state
