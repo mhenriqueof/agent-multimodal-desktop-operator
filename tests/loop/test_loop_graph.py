@@ -37,6 +37,7 @@ from agent.settings import (
     LOOP_REPEAT_FAIL_COUNT,
     LOOP_REPEAT_WARNING_COUNT,
 )
+from agent.voice.language import Language
 
 
 @pytest.fixture(autouse=True)
@@ -617,7 +618,7 @@ def test_finish_step_says_the_answer_and_ends_the_run(mock_compose, mock_say):
     mock_compose.assert_called_once_with(
         "Find the cheapest GTX 1060", ["MSI card, $79.97"], []
     )
-    mock_say.assert_called_once_with("It costs $79.97.")
+    mock_say.assert_called_once_with("It costs $79.97.", Language.ENGLISH)
     assert new_state.answer == "It costs $79.97."
     assert new_state.status == LoopStatus.DONE
     assert [r.summary for r in new_state.history] == ["Said: It costs $79.97."]

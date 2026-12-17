@@ -40,6 +40,7 @@ from agent.settings import (
     LOOP_REPEAT_FAIL_COUNT,
     LOOP_REPEAT_WARNING_COUNT,
 )
+from agent.voice.language import detect_language
 from agent.voice.speech import say
 
 _VERIFIED_STEP_TYPES = frozenset(
@@ -607,7 +608,7 @@ def finish_step(state: LoopState) -> LoopState:
     except AnswerError as error:
         return state.model_copy(update={"error": f"finish failed: {error}"})
 
-    say(answer)
+    say(answer, state.language)
     record = ActionResult(
         step_type=StepType.SPEAK,
         summary=f"Said: {answer}",
@@ -807,7 +808,7 @@ def run_loop(task: str) -> LoopState:
     """
     clear_screenshots()
     output = build_graph().invoke(
-        LoopState(task=task),
+        LoopState(task=task, language=detect_language(task)),
         {"recursion_limit": LOOP_RECURSION_LIMIT},
     )
     final_state = LoopState.model_validate(output)
