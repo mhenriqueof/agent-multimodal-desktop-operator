@@ -1,10 +1,4 @@
-"""
-Tests for the narration inside the loop.
-
-The narrator is a mock (see conftest). What matters is that the Brain's
-description is narrated only for real actions, that the final answer
-waits for the voice, and that the run waits for it before ending.
-"""
+"""Tests for the narration inside the loop."""
 
 from unittest.mock import patch
 

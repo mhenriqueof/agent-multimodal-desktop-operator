@@ -1,10 +1,4 @@
-"""
-Tests for say(), the agent's spoken output.
-
-Synthesis and playback are replaced by mocks. What matters is that the
-right voice is used, the temporary audio is cleaned up, and a failure
-never loses the answer: it is printed instead.
-"""
+"""Tests for say(), the agent's spoken output."""
 
 from unittest.mock import patch
 

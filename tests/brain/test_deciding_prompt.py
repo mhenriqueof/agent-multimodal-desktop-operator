@@ -1,9 +1,4 @@
-"""
-Tests for what the Brain's prompt and the screen description promise.
-
-The CAPTCHA flow only works if the Eyes report a verification and the
-Brain knows it may ask the user for help, so the two texts are checked.
-"""
+"""Tests for what the Brain's prompt and the screen description promise."""
 
 from agent.brain.deciding import _SYSTEM_PROMPT
 from agent.settings import EYES_SCREEN_DESCRIPTION_QUESTION

@@ -1,10 +1,4 @@
-"""
-Tests for the text-to-speech synthesis.
-
-The edge-tts service is replaced by a mock, so no network is used. What
-matters is that every failure becomes a SynthesisError the caller can
-handle, and that a slow service cannot freeze the agent.
-"""
+"""Tests for the text-to-speech synthesis."""
 
 import asyncio
 from pathlib import Path

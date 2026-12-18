@@ -1,10 +1,4 @@
-"""
-Tests for asking the user for help inside the loop.
-
-The voice, the keyboard and the Brain are mocks. What matters is that the
-agent speaks and then waits, that a user who never answers fails the run
-instead of hanging it, and that asking is never mistaken for a loop.
-"""
+"""Tests for asking the user for help inside the loop."""
 
 from unittest.mock import patch
 

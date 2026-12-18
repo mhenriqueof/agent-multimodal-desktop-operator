@@ -1,5 +1,4 @@
-"""
-Shared fixtures for the loop tests.
+"""Shared fixtures for the loop tests.
 
 The narrator talks on a background thread through the network and the
 speakers, so it is replaced by a mock in every loop test.

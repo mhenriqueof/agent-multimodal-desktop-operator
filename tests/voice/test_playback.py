@@ -1,9 +1,4 @@
-"""
-Tests for the audio playback through Windows MCI.
-
-MCI itself is replaced by a mock, so no sound is played. What matters
-is the order of the commands and that the audio device is always closed.
-"""
+"""Tests for the audio playback through Windows MCI."""
 
 from unittest.mock import patch
 

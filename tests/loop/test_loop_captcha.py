@@ -1,10 +1,4 @@
-"""
-Tests for the guard against clicking a CAPTCHA.
-
-Solving a CAPTCHA is the user's job, not the agent's. The prompt says
-so, but a weak model ignores prompts, so the loop also rejects the
-decision in code. The Brain is a mock.
-"""
+"""Tests for the guard against clicking a CAPTCHA."""
 
 from unittest.mock import patch
 

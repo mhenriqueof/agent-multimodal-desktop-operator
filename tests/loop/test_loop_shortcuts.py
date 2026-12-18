@@ -1,9 +1,4 @@
-"""
-Tests for the guard against closing a window by mistake.
-
-Alt+F4 closes whatever has focus, so the loop only allows it when the
-task itself asks to close something. The Brain is a mock.
-"""
+"""Tests for the guard against closing a window by mistake."""
 
 from unittest.mock import patch
 

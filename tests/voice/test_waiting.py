@@ -1,10 +1,4 @@
-"""
-Tests for waiting until the user presses Enter.
-
-The keyboard is replaced by a fake, so no real key is needed. What
-matters is that only Enter ends the wait, that old keystrokes are
-ignored, and that the wait cannot last forever.
-"""
+"""Tests for waiting until the user presses Enter."""
 
 from unittest.mock import patch
 

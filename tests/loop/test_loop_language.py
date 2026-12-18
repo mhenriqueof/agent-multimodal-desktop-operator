@@ -1,10 +1,4 @@
-"""
-Tests for the language of the run.
-
-The agent must speak in the language of the task. The language is
-detected once in run_loop and then travels in the state, so these tests
-check both ends: where it is detected and where it is used.
-"""
+"""Tests for the language of the run."""
 
 from unittest.mock import patch
 

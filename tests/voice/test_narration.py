@@ -1,11 +1,4 @@
-"""
-Tests for the background narrator.
-
-A fake speaker replaces the real voice, and events make the timing
-deterministic. What matters is the backlog policy (only the newest
-waiting phrase survives), that the final answer can wait for the
-current phrase, and that narration never breaks anything.
-"""
+"""Tests for the background narrator."""
 
 import threading
 import time

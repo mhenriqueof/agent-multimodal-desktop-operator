@@ -1,9 +1,4 @@
-"""
-Tests for the language detection of the user's task.
-
-The agent speaks in the language of the task, so a wrong guess means an
-English voice reading Portuguese text, or the other way round.
-"""
+"""Tests for the language detection of the user's task."""
 
 from agent.settings import SPEECH_VOICES
 from agent.voice.language import Language, detect_language
