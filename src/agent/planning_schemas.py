@@ -56,7 +56,7 @@ class DecisionType(str, Enum):
     """
     The kinds of decision the Brain can make on each loop iteration.
 
-    Mirrors the executable step types, minus speak, plus finish.
+    Mirrors the executable step types, minus speak, plus finish and ask_user.
     """
 
     TYPE_TEXT = "type_text"
@@ -69,6 +69,7 @@ class DecisionType(str, Enum):
     OPEN_FILE_EXPLORER = "open_file_explorer"
     READ_SCREEN = "read_screen"
     FINISH = "finish"
+    ASK_USER = "ask_user"
 
 
 class NextAction(BaseModel):
