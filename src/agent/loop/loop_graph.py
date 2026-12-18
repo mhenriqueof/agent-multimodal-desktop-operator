@@ -31,6 +31,7 @@ from agent.screen import (
 )
 from agent.settings import (
     EYES_SCREEN_DESCRIPTION_QUESTION,
+    LOOP_CAPTCHA_KEYWORDS,
     LOOP_LOG_DESCRIPTION_CHARS,
     LOOP_MAX_ITERATIONS,
     LOOP_MAX_STEP_RETRIES,
@@ -39,8 +40,12 @@ from agent.settings import (
     LOOP_REPEAT_EXEMPT_KEYS,
     LOOP_REPEAT_FAIL_COUNT,
     LOOP_REPEAT_WARNING_COUNT,
+    USER_WAIT_PROMPT,
 )
-from agent.speech import say
+from agent.voice.language import detect_language
+from agent.voice.narration import narrator
+from agent.voice.speech import say
+from agent.voice.waiting import wait_for_user
 
 _VERIFIED_STEP_TYPES = frozenset(
     {
@@ -297,6 +302,37 @@ def _explorer_guard_error(action: NextAction) -> str | None:
     )
 
 
+def _captcha_guard_error(action: NextAction) -> str | None:
+    """
+    Rejects decisions that click a CAPTCHA or a human verification.
+
+    The agent must not solve these itself: the user does. A weaker
+    Brain ignores this rule in its prompt, so it is also enforced
+    here, in code.
+
+    Args:
+        action: The action the Brain chose.
+
+    Returns:
+        A message telling the Brain what to do instead, or None if the
+        decision is allowed.
+    """
+    if action.decision == DecisionType.SEARCH_IN_FIELD:
+        described = action.field
+    elif action.decision in (DecisionType.CLICK, DecisionType.DOUBLE_CLICK):
+        described = action.target
+    else:
+        return None
+
+    text = described.lower()
+    if not any(keyword in text for keyword in LOOP_CAPTCHA_KEYWORDS):
+        return None
+    return (
+        "Never click a CAPTCHA or a human verification yourself. "
+        "Decide ask_user, so the user solves it."
+    )
+
+
 def decide_step(state: LoopState) -> LoopState:
     """
     Node: asks the Brain for the next action.
@@ -350,7 +386,7 @@ def decide_step(state: LoopState) -> LoopState:
             update={"next_action": None, "error": f"decide failed: {error}"}
         )
 
-    guard_error = _explorer_guard_error(action)
+    guard_error = _explorer_guard_error(action) or _captcha_guard_error(action)
     if guard_error is not None:
         return state.model_copy(
             update={"next_action": None, "error": f"decision rejected: {guard_error}"}
@@ -360,7 +396,7 @@ def decide_step(state: LoopState) -> LoopState:
     count = state.decision_counts.get(key, 0) + 1
     counts = {**state.decision_counts, key: count}
 
-    exempt = (
+    exempt = action.decision == DecisionType.ASK_USER or (
         action.decision == DecisionType.PRESS_KEY
         and action.target.strip().lower() in LOOP_REPEAT_EXEMPT_KEYS
     )
@@ -373,6 +409,8 @@ def decide_step(state: LoopState) -> LoopState:
     if count >= LOOP_REPEAT_FAIL_COUNT and not exempt:
         update["status"] = LoopStatus.FAILED
         update["error"] = f"The Brain made the same decision {count} times: {key}."
+    elif action.decision not in (DecisionType.FINISH, DecisionType.ASK_USER):
+        narrator.narrate(action.description, state.language)
     return state.model_copy(update=update)
 
 
@@ -481,9 +519,9 @@ def build_graph():
 
     Each iteration observes the screen, asks the Eyes to describe it,
     and asks the Brain for the next action. The decision is routed to
-    the act and verify nodes (input), the read node, or the finish
-    node. Every branch ends in the progress node, which counts failed
-    attempts. The run ends when it is DONE or FAILED.
+    the act and verify nodes (input), the read node, the ask node (help from
+    the user), or the finish node. Every branch ends in the progress node,
+    which counts failed attempts. The run ends when it is DONE or FAILED.
 
     Returns:
         A compiled LangGraph graph ready to be invoked with a LoopState
@@ -499,12 +537,14 @@ def build_graph():
     graph.add_node("read_screen_step", read_screen_step)
     graph.add_node("finish_step", finish_step)
     graph.add_node("record_progress", record_progress)
+    graph.add_node("ask_user_step", ask_user_step)
 
     decision_routes = {
         "act": "act_on_step",
         "read": "read_screen_step",
         "finish": "finish_step",
         "progress": "record_progress",
+        "ask": "ask_user_step",
     }
     progress_routes = {"observe": "observe_screen", "end": END}
     graph.set_entry_point("observe_screen")
@@ -515,6 +555,7 @@ def build_graph():
     graph.add_edge("verify_step", "record_progress")
     graph.add_edge("read_screen_step", "record_progress")
     graph.add_edge("finish_step", "record_progress")
+    graph.add_edge("ask_user_step", "record_progress")
     graph.add_conditional_edges(
         "record_progress",
         route_after_progress,
@@ -607,7 +648,8 @@ def finish_step(state: LoopState) -> LoopState:
     except AnswerError as error:
         return state.model_copy(update={"error": f"finish failed: {error}"})
 
-    say(answer)
+    narrator.wait_until_quiet()
+    say(answer, state.language)
     record = ActionResult(
         step_type=StepType.SPEAK,
         summary=f"Said: {answer}",
@@ -620,6 +662,46 @@ def finish_step(state: LoopState) -> LoopState:
             "error": None,
         }
     )
+
+
+def ask_user_step(state: LoopState) -> LoopState:
+    """
+    Node: asks the user for help out loud and waits until they are done.
+
+    Used for what the agent must not or cannot do itself, such as
+    solving a CAPTCHA. The Brain's description is what gets said. If the
+    user does not answer in time, the run is marked FAILED.
+
+    Args:
+        state: The current loop state, holding an ask_user decision.
+
+    Returns:
+        The updated state. On success, a record is appended to `history`
+        and `error` is cleared, so the next iteration looks at the
+        screen again. If the wait times out, the status is FAILED.
+
+    Raises:
+        LoopError: If the Brain's decision is not to ask the user.
+    """
+    action = state.next_action
+    if action is None or action.decision != DecisionType.ASK_USER:
+        raise LoopError("The ask_user node needs an ask_user decision.")
+
+    narrator.wait_until_quiet()
+    say(action.description, state.language)
+    if not wait_for_user(USER_WAIT_PROMPT):
+        return state.model_copy(
+            update={
+                "status": LoopStatus.FAILED,
+                "error": "The user did not answer in time.",
+            }
+        )
+
+    record = ActionResult(
+        step_type=StepType.SPEAK,
+        summary="Asked the user for help and waited.",
+    )
+    return state.model_copy(update={"history": [*state.history, record], "error": None})
 
 
 def _one_line(text: str) -> str:
@@ -735,10 +817,10 @@ def route_decision(state: LoopState) -> str:
 
     Returns:
         "progress" if there is no fresh decision (the screen could not
-        be described, the Brain failed, or the run ran out of
-        iterations), also when the run is already FAILED, so a decision
-        that ended the run is not carried out. "finish" for a finish decision,
-        "read" for read_screen, and "act" for every other decision.
+        be described, the Brain failed, or the run ran out of iterations),
+        also when the run is already FAILED, so a decision that ended the
+        run is not carried out. "finish" for a finish decision, "ask" for
+        ask_user, "read" for read_screen, and "act" for every other decision.
     """
     action = state.next_action
     if action is None:
@@ -747,6 +829,8 @@ def route_decision(state: LoopState) -> str:
         return "progress"
     if action.decision == DecisionType.FINISH:
         return "finish"
+    if action.decision == DecisionType.ASK_USER:
+        return "ask"
     if action.decision == DecisionType.READ_SCREEN:
         return "read"
     return "act"
@@ -807,9 +891,10 @@ def run_loop(task: str) -> LoopState:
     """
     clear_screenshots()
     output = build_graph().invoke(
-        LoopState(task=task),
+        LoopState(task=task, language=detect_language(task)),
         {"recursion_limit": LOOP_RECURSION_LIMIT},
     )
+    narrator.wait_until_quiet()
     final_state = LoopState.model_validate(output)
     remember_run(final_state)
     return final_state

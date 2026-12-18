@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from agent.hands.actions_schemas import ActionResult
 from agent.planning_schemas import NextAction
+from agent.voice.language import Language
 
 
 class LoopStatus(str, Enum):
@@ -57,6 +58,9 @@ class LoopState(BaseModel):
         decision_counts: How many times each decision (type and target)
             has been made in this run, used to detect a Brain that
             repeats itself.
+        language: The language of the task, detected once at the start
+            of the run. It picks the voice for everything the agent
+            says out loud.
     """
 
     task: str
@@ -72,3 +76,4 @@ class LoopState(BaseModel):
     next_action: NextAction | None = None
     iteration: int = 0
     decision_counts: dict[str, int] = Field(default_factory=dict)
+    language: Language = Language.ENGLISH

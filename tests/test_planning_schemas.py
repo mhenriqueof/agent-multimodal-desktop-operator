@@ -86,20 +86,23 @@ def test_next_action_requires_reasoning():
         )  # type: ignore
 
 
-def test_decision_type_has_no_speak_and_adds_finish():
+def test_decision_type_has_no_speak_and_adds_finish_and_ask_user():
     """The decision vocabulary is a contract with the loop: the
-    executable step types, minus speak, plus finish."""
+    executable step types, minus speak, plus the two decisions that
+    have their own node (finish and ask_user)."""
     values = {d.value for d in DecisionType}
     step_values = {s.value for s in StepType}
 
-    assert values == (step_values - {"speak"}) | {"finish"}
+    assert values == (step_values - {"speak"}) | {"finish", "ask_user"}
 
 
-def test_every_decision_except_finish_has_a_matching_step_type():
-    """The loop builds a StepType from a decision's value, so a decision
-    without a matching step type would crash the run."""
+def test_every_decision_with_a_step_has_a_matching_step_type():
+    """The loop builds a StepType from a decision's value when it acts or
+    reads, so a decision without its own node must have a matching step
+    type, or the run would crash."""
+    own_node = {DecisionType.FINISH, DecisionType.ASK_USER}
     for decision in DecisionType:
-        if decision != DecisionType.FINISH:
+        if decision not in own_node:
             assert StepType(decision.value)
 
 

@@ -18,6 +18,7 @@ from agent.settings import (
     LOOP_RECURSION_LIMIT,
     LOOP_REPEAT_FAIL_COUNT,
 )
+from agent.voice.language import Language
 
 _TARGETS = {
     DecisionType.CLICK: "the search box in the middle of the page",
@@ -111,7 +112,7 @@ def test_run_loop_acts_until_the_brain_finishes(world):
     assert state.iteration == 3
     assert state.answer == "It costs $79.97."
     assert _sent_step_types(world) == [StepType.TYPE_TEXT, StepType.CLICK]
-    world.say.assert_called_once_with("It costs $79.97.")
+    world.say.assert_called_once_with("It costs $79.97.", Language.ENGLISH)
 
 
 def test_run_loop_reads_the_screen_and_answers_from_the_readings(world):
