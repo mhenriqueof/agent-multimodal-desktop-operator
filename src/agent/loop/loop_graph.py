@@ -31,6 +31,7 @@ from agent.screen import (
 )
 from agent.settings import (
     EYES_SCREEN_DESCRIPTION_QUESTION,
+    LOOP_CAPTCHA_KEYWORDS,
     LOOP_LOG_DESCRIPTION_CHARS,
     LOOP_MAX_ITERATIONS,
     LOOP_MAX_STEP_RETRIES,
@@ -301,6 +302,37 @@ def _explorer_guard_error(action: NextAction) -> str | None:
     )
 
 
+def _captcha_guard_error(action: NextAction) -> str | None:
+    """
+    Rejects decisions that click a CAPTCHA or a human verification.
+
+    The agent must not solve these itself: the user does. A weaker
+    Brain ignores this rule in its prompt, so it is also enforced
+    here, in code.
+
+    Args:
+        action: The action the Brain chose.
+
+    Returns:
+        A message telling the Brain what to do instead, or None if the
+        decision is allowed.
+    """
+    if action.decision == DecisionType.SEARCH_IN_FIELD:
+        described = action.field
+    elif action.decision in (DecisionType.CLICK, DecisionType.DOUBLE_CLICK):
+        described = action.target
+    else:
+        return None
+
+    text = described.lower()
+    if not any(keyword in text for keyword in LOOP_CAPTCHA_KEYWORDS):
+        return None
+    return (
+        "Never click a CAPTCHA or a human verification yourself. "
+        "Decide ask_user, so the user solves it."
+    )
+
+
 def decide_step(state: LoopState) -> LoopState:
     """
     Node: asks the Brain for the next action.
@@ -354,7 +386,7 @@ def decide_step(state: LoopState) -> LoopState:
             update={"next_action": None, "error": f"decide failed: {error}"}
         )
 
-    guard_error = _explorer_guard_error(action)
+    guard_error = _explorer_guard_error(action) or _captcha_guard_error(action)
     if guard_error is not None:
         return state.model_copy(
             update={"next_action": None, "error": f"decision rejected: {guard_error}"}

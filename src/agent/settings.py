@@ -29,7 +29,9 @@ EYES_SCREEN_DESCRIPTION_QUESTION = (
     "visible elements such as search boxes, buttons, links and results, "
     "with where each one is (top, middle, bottom, left, right). Mention "
     "any pop-up, banner or dialog covering the page, and which field "
-    "seems to have focus. Do not guess what is not visible."
+    "seems to have focus. Say clearly if a CAPTCHA or any human "
+    "verification is shown (an 'I am not a robot' box, an image puzzle, "
+    "a security check). Do not guess what is not visible."
 )
 EYES_RAW_REPLY_EXCERPT_CHARS = 300
 
@@ -105,3 +107,15 @@ SPEECH_AUDIO_FILE_NAME = "speech.mp3"
 USER_WAIT_TIMEOUT_SECONDS = 300.0
 USER_WAIT_POLL_SECONDS = 0.1
 USER_WAIT_PROMPT = "Press Enter when you are done..."
+
+
+LOOP_CAPTCHA_KEYWORDS = frozenset(
+    {
+        "captcha",
+        "not a robot",
+        "não sou um robô",
+        "human verification",
+        "verify you are human",
+        "security check",
+    }
+)
