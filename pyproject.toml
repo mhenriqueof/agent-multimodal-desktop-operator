@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "A multimodal AI agent that operates the user's computer via voice, vision, and action."
 requires-python = "==3.14.*"
 dependencies = [
+    "aiohttp~=3.14.5",
     "edge-tts~=7.4.2",
     "langgraph~=1.2.12",
     "langchain-groq~=1.1.3",
