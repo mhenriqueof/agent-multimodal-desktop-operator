@@ -119,3 +119,10 @@ LOOP_CAPTCHA_KEYWORDS = frozenset(
         "security check",
     }
 )
+LOOP_CLOSE_WORDS = frozenset(
+    {
+        "close", "closes", "closing", "quit", "exit", "shut",
+        "fechar", "fecha", "feche", "fechando", "encerrar", "encerre",
+        "sair", "saia",
+    }
+)  # fmt: skip

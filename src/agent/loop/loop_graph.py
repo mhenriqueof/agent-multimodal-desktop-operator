@@ -7,6 +7,7 @@ verifying the result and routing to the next step.
 """
 
 import logging
+import re
 
 from langgraph.graph import END, StateGraph
 
@@ -32,6 +33,7 @@ from agent.screen import (
 from agent.settings import (
     EYES_SCREEN_DESCRIPTION_QUESTION,
     LOOP_CAPTCHA_KEYWORDS,
+    LOOP_CLOSE_WORDS,
     LOOP_LOG_DESCRIPTION_CHARS,
     LOOP_MAX_ITERATIONS,
     LOOP_MAX_STEP_RETRIES,
@@ -59,6 +61,8 @@ _VERIFIED_STEP_TYPES = frozenset(
     }
 )
 _UNTRUSTED_STEP_TYPES = frozenset({StepType.READ_SCREEN, StepType.SPEAK})
+
+_WORD_REGEX = re.compile(r"[^\W\d_]+")
 
 logger = logging.getLogger(__name__)
 
@@ -333,6 +337,38 @@ def _captcha_guard_error(action: NextAction) -> str | None:
     )
 
 
+def _shortcut_guard_error(action: NextAction, task: str) -> str | None:
+    """
+    Rejects closing the focused window when the task did not ask for it.
+
+    Alt+F4 closes whatever window has focus, which could be the browser
+    with unsaved work or the terminal the agent runs in. The prompt says
+    to use it only when asked, but a weaker Brain ignores that, so it is
+    also enforced here, in code. Only the task is checked, since it is
+    the one text that is fully trusted.
+
+    Args:
+        action: The action the Brain chose.
+        task: The raw text task received from the user.
+
+    Returns:
+        A message telling the Brain what to do instead, or None if the
+        decision is allowed.
+    """
+    if action.decision != DecisionType.PRESS_SHORTCUT:
+        return None
+    if action.target.strip().lower() != "close_window":
+        return None
+
+    words = set(_WORD_REGEX.findall(task.lower()))
+    if words & LOOP_CLOSE_WORDS:
+        return None
+    return (
+        "Do not close the window: the task does not ask to close "
+        "anything. Try something else, or finish if the task is done."
+    )
+
+
 def decide_step(state: LoopState) -> LoopState:
     """
     Node: asks the Brain for the next action.
@@ -344,7 +380,8 @@ def decide_step(state: LoopState) -> LoopState:
     it would rest on an outdated screen. If the run already used all of
     its iterations, it is marked FAILED without asking the Brain.
     A decision that uses the address bar or search box of File Explorer
-    is rejected and recorded in error.
+    is rejected and recorded in error. So is a decision that clicks a
+    CAPTCHA, or that closes the window when the task does not ask for it.
 
     Args:
         state: The current loop state, holding the screen description.
@@ -386,7 +423,11 @@ def decide_step(state: LoopState) -> LoopState:
             update={"next_action": None, "error": f"decide failed: {error}"}
         )
 
-    guard_error = _explorer_guard_error(action) or _captcha_guard_error(action)
+    guard_error = (
+        _explorer_guard_error(action)
+        or _captcha_guard_error(action)
+        or _shortcut_guard_error(action, state.task)
+    )
     if guard_error is not None:
         return state.model_copy(
             update={"next_action": None, "error": f"decision rejected: {guard_error}"}
