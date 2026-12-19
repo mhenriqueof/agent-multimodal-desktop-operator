@@ -6,7 +6,11 @@ pressed again, and converts it into text. listen() is the single place
 to swap in another way of starting to listen, such as a wake word.
 """
 
-from agent.settings import LISTENING_RECORDING_PROMPT, LISTENING_START_PROMPT
+from agent.settings import (
+    LISTENING_CONFIRM_PROMPT,
+    LISTENING_RECORDING_PROMPT,
+    LISTENING_START_PROMPT,
+)
 from agent.voice.hotkey import HotkeyListener
 from agent.voice.recording import pcm_to_wav, record_until
 from agent.voice.transcription import transcribe_wav
@@ -45,3 +49,26 @@ def listen(timeout_seconds: float | None = None) -> str:
     if not pcm:
         return ""
     return transcribe_wav(pcm_to_wav(pcm))
+
+
+def wait_for_confirmation(timeout_seconds: float | None = None) -> bool:
+    """
+    Waits for the user to press the hotkey once, as a "done" signal.
+
+    Used when the agent needs help it cannot give itself, such as
+    solving a CAPTCHA. No microphone is opened and no request is made.
+    A press made before this call (for example, while the agent was
+    still speaking) is ignored.
+
+    Args:
+        timeout_seconds: How long to wait. None waits forever.
+
+    Returns:
+        True if the user pressed the hotkey, False if the time ran out.
+
+    Raises:
+        HotkeyError: If the hotkey cannot be registered.
+    """
+    _hotkey.start()
+    print(LISTENING_CONFIRM_PROMPT, flush=True)
+    return _hotkey.wait_for_press(timeout_seconds)

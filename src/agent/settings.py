@@ -99,8 +99,6 @@ SPEECH_AUDIO_FILE_NAME = "speech.mp3"
 
 
 USER_WAIT_TIMEOUT_SECONDS = 300.0
-USER_WAIT_POLL_SECONDS = 0.1
-USER_WAIT_PROMPT = "Press Enter when you are done..."
 
 
 LOOP_CAPTCHA_KEYWORDS = frozenset(
@@ -131,3 +129,4 @@ LISTENING_TRANSCRIPTION_MODEL = "whisper-large-v3-turbo"
 LISTENING_TRANSCRIPTION_TIMEOUT_SECONDS = 20.0
 LISTENING_START_PROMPT = "Press Ctrl+Alt+M to start speaking..."
 LISTENING_RECORDING_PROMPT = "Listening... press Ctrl+Alt+M again to stop."
+LISTENING_CONFIRM_PROMPT = "Press Ctrl+Alt+M when you are done..."

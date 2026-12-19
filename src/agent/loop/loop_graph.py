@@ -42,12 +42,12 @@ from agent.settings import (
     LOOP_REPEAT_EXEMPT_KEYS,
     LOOP_REPEAT_FAIL_COUNT,
     LOOP_REPEAT_WARNING_COUNT,
-    USER_WAIT_PROMPT,
+    USER_WAIT_TIMEOUT_SECONDS,
 )
 from agent.voice.language import detect_language
+from agent.voice.listening import wait_for_confirmation
 from agent.voice.narration import narrator
 from agent.voice.speech import say
-from agent.voice.waiting import wait_for_user
 
 _VERIFIED_STEP_TYPES = frozenset(
     {
@@ -730,7 +730,7 @@ def ask_user_step(state: LoopState) -> LoopState:
 
     narrator.wait_until_quiet()
     say(action.description, state.language)
-    if not wait_for_user(USER_WAIT_PROMPT):
+    if not wait_for_confirmation(USER_WAIT_TIMEOUT_SECONDS):
         return state.model_copy(
             update={
                 "status": LoopStatus.FAILED,

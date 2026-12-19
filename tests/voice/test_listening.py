@@ -4,7 +4,7 @@ from unittest.mock import call, patch
 
 import pytest
 
-from agent.voice.listening import listen
+from agent.voice.listening import listen, wait_for_confirmation
 
 
 @pytest.fixture(autouse=True)
@@ -88,4 +88,32 @@ def test_listen_makes_no_request_for_an_empty_recording(record, transcribe):
     record.return_value = b""
 
     assert listen() == ""
+    transcribe.assert_not_called()
+
+
+def test_wait_for_confirmation_returns_true_on_a_press(hotkey):
+    """One press of the hotkey is the user's "done"."""
+    assert wait_for_confirmation() is True
+
+
+def test_wait_for_confirmation_returns_false_on_timeout(hotkey):
+    """A user who never answers must not block the run forever."""
+    hotkey.wait_for_press.return_value = False
+
+    assert wait_for_confirmation(timeout_seconds=5.0) is False
+    hotkey.wait_for_press.assert_called_once_with(5.0)
+
+
+def test_wait_for_confirmation_starts_the_hotkey_listener(hotkey):
+    """Without starting it, the press would never be heard."""
+    wait_for_confirmation()
+
+    hotkey.start.assert_called_once_with()
+
+
+def test_wait_for_confirmation_does_not_open_the_microphone(record, transcribe):
+    """A "done" is a key press: no recording and no request."""
+    wait_for_confirmation()
+
+    record.assert_not_called()
     transcribe.assert_not_called()
