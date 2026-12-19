@@ -99,4 +99,3 @@ def test_stop_unregisters_the_hotkey(user32, listener):
     listener.stop()
 
     user32.UnregisterHotKey.assert_called_once_with(None, 1)
-    

@@ -1,10 +1,4 @@
-"""
-Central configuration constants for the agent.
-
-Non-secret values that control application behavior (model choices,
-default parameters) live here so they're easy to find and change
-without touching business logic.
-"""
+"""Central configuration constants for the agent."""
 
 BRAIN_MODEL = "openai/gpt-oss-120b"
 EYES_MODEL = "nvidia/nemotron-3.5-super-vl:free"
@@ -131,3 +125,5 @@ LOOP_CLOSE_WORDS = frozenset(
 LISTENING_HOTKEY_VIRTUAL_KEY = 0x4D
 LISTENING_HOTKEY_POLL_SECONDS = 0.05
 LISTENING_HOTKEY_START_TIMEOUT_SECONDS = 2.0
+LISTENING_SAMPLE_RATE = 16000
+LISTENING_MAX_RECORDING_SECONDS = 30.0
