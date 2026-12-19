@@ -7,7 +7,11 @@ import pytest
 from agent.loop.loop_graph import LoopError, ask_user_step, decide_step, route_decision
 from agent.loop.loop_schemas import LoopState, LoopStatus
 from agent.planning_schemas import DecisionType, NextAction
-from agent.settings import LOOP_REPEAT_FAIL_COUNT, USER_WAIT_TIMEOUT_SECONDS
+from agent.settings import (
+    LISTENING_CONFIRM_SPOKEN,
+    LOOP_REPEAT_FAIL_COUNT,
+    USER_WAIT_TIMEOUT_SECONDS,
+)
 from agent.voice.language import Language
 
 
@@ -46,7 +50,29 @@ def test_ask_user_speaks_then_waits_for_the_user(
 
     assert order == ["quiet", "say", "wait"]
     mock_say.assert_called_once_with(
-        "Resolva a verificação, por favor", Language.PORTUGUESE
+        f"Resolva a verificação, por favor. {LISTENING_CONFIRM_SPOKEN['pt']}",
+        Language.PORTUGUESE,
+    )
+
+
+@patch("agent.loop.loop_graph.wait_for_confirmation", return_value=True)
+@patch("agent.loop.loop_graph.say")
+def test_ask_user_adds_the_instruction_in_the_task_language(mock_say, mock_wait, state):
+    """The user must hear how to confirm, once, in the language of the task."""
+    action = NextAction(
+        decision=DecisionType.ASK_USER,
+        description="Please solve the verification.",
+        reasoning="a CAPTCHA is shown",
+    )
+    english = state.model_copy(
+        update={"language": Language.ENGLISH, "next_action": action}
+    )
+
+    ask_user_step(english)
+
+    mock_say.assert_called_once_with(
+        f"Please solve the verification. {LISTENING_CONFIRM_SPOKEN['en']}",
+        Language.ENGLISH,
     )
 
 

@@ -130,3 +130,7 @@ LISTENING_TRANSCRIPTION_TIMEOUT_SECONDS = 20.0
 LISTENING_START_PROMPT = "Press Ctrl+Alt+M to start speaking..."
 LISTENING_RECORDING_PROMPT = "Listening... press Ctrl+Alt+M again to stop."
 LISTENING_CONFIRM_PROMPT = "Press Ctrl+Alt+M when you are done..."
+LISTENING_CONFIRM_SPOKEN = {
+    "pt": "Quando terminar, pressione Control Alt M.",
+    "en": "When you are done, press Control Alt M.",
+}

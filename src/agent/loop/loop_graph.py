@@ -32,6 +32,7 @@ from agent.screen import (
 )
 from agent.settings import (
     EYES_SCREEN_DESCRIPTION_QUESTION,
+    LISTENING_CONFIRM_SPOKEN,
     LOOP_CAPTCHA_KEYWORDS,
     LOOP_CLOSE_WORDS,
     LOOP_LOG_DESCRIPTION_CHARS,
@@ -729,7 +730,9 @@ def ask_user_step(state: LoopState) -> LoopState:
         raise LoopError("The ask_user node needs an ask_user decision.")
 
     narrator.wait_until_quiet()
-    say(action.description, state.language)
+    request = action.description.rstrip(". ")
+    instruction = LISTENING_CONFIRM_SPOKEN[state.language.value]
+    say(f"{request}. {instruction}", state.language)
     if not wait_for_confirmation(USER_WAIT_TIMEOUT_SECONDS):
         return state.model_copy(
             update={
