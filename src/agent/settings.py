@@ -1,10 +1,4 @@
-"""
-Central configuration constants for the agent.
-
-Non-secret values that control application behavior (model choices,
-default parameters) live here so they're easy to find and change
-without touching business logic.
-"""
+"""Central configuration constants for the agent."""
 
 BRAIN_MODEL = "openai/gpt-oss-120b"
 EYES_MODEL = "nvidia/nemotron-3.5-super-vl:free"
@@ -105,8 +99,6 @@ SPEECH_AUDIO_FILE_NAME = "speech.mp3"
 
 
 USER_WAIT_TIMEOUT_SECONDS = 300.0
-USER_WAIT_POLL_SECONDS = 0.1
-USER_WAIT_PROMPT = "Press Enter when you are done..."
 
 
 LOOP_CAPTCHA_KEYWORDS = frozenset(
@@ -126,3 +118,19 @@ LOOP_CLOSE_WORDS = frozenset(
         "sair", "saia",
     }
 )  # fmt: skip
+
+
+LISTENING_HOTKEY_VIRTUAL_KEY = 0x4D
+LISTENING_HOTKEY_POLL_SECONDS = 0.05
+LISTENING_HOTKEY_START_TIMEOUT_SECONDS = 2.0
+LISTENING_SAMPLE_RATE = 16000
+LISTENING_MAX_RECORDING_SECONDS = 30.0
+LISTENING_TRANSCRIPTION_MODEL = "whisper-large-v3-turbo"
+LISTENING_TRANSCRIPTION_TIMEOUT_SECONDS = 20.0
+LISTENING_START_PROMPT = "Press Ctrl+Alt+M to start speaking..."
+LISTENING_RECORDING_PROMPT = "Listening... press Ctrl+Alt+M again to stop."
+LISTENING_CONFIRM_PROMPT = "Press Ctrl+Alt+M when you are done..."
+LISTENING_CONFIRM_SPOKEN = {
+    "pt": "Quando terminar, pressione Control Alt M.",
+    "en": "When you are done, press Control Alt M.",
+}

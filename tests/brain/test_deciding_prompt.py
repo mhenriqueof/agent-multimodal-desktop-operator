@@ -12,3 +12,8 @@ def test_the_brain_prompt_offers_ask_user():
 def test_the_screen_description_asks_about_verifications():
     """The Brain only knows about a CAPTCHA if the Eyes mention it."""
     assert "CAPTCHA" in EYES_SCREEN_DESCRIPTION_QUESTION
+
+
+def test_prompt_does_not_tell_the_brain_how_the_user_confirms():
+    """How to confirm belongs to the code, so a new key never needs a new prompt."""
+    assert "press Enter" not in _SYSTEM_PROMPT
