@@ -15,7 +15,11 @@ from langchain_groq import ChatGroq
 from pydantic import SecretStr
 
 from agent.planning_schemas import NextAction
-from agent.settings import _TOOL_NAME_HINT, BRAIN_MAX_TOOL_CALL_ATTEMPTS, BRAIN_MODEL
+from agent.settings import (
+    BRAIN_MAX_TOOL_CALL_ATTEMPTS,
+    BRAIN_MODEL,
+    BRAIN_TOOL_NAME_HINT,
+)
 
 load_dotenv()
 
@@ -282,7 +286,7 @@ def decide_next_action(
     for attempt in range(BRAIN_MAX_TOOL_CALL_ATTEMPTS):
         message = context
         if attempt > 0:
-            message += _TOOL_NAME_HINT
+            message += BRAIN_TOOL_NAME_HINT
         try:
             result = _get_llm().invoke([("system", _SYSTEM_PROMPT), ("human", message)])
             break

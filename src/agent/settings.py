@@ -3,12 +3,11 @@
 # --- Brain (LLM) ---
 
 BRAIN_MODEL = "openai/gpt-oss-120b"
-_MAX_TOOL_CALL_ATTEMPTS = 2
-_TOOL_NAME_HINT = (
+BRAIN_MAX_TOOL_CALL_ATTEMPTS = 2
+BRAIN_TOOL_NAME_HINT = (
     "\n\nCall the tool named NextAction exactly. The action you chose "
     "goes in its 'decision' field, never in the tool name."
 )
-BRAIN_MAX_TOOL_CALL_ATTEMPTS = 2
 
 
 # --- Eyes (vision model) ---
