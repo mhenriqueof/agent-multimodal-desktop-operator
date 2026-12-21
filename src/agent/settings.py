@@ -134,3 +134,12 @@ LISTENING_CONFIRM_SPOKEN = {
     "pt": "Quando terminar, pressione Control Alt M.",
     "en": "When you are done, press Control Alt M.",
 }
+
+
+LOGGING_DIRECTORY = "logs"
+LOGGING_FILE_NAME = "agent.log"
+LOGGING_FILE_MAX_BYTES = 2_000_000
+LOGGING_FILE_BACKUP_COUNT = 3
+LOGGING_LEVEL = "INFO"
+LOGGING_NOISY_LOGGERS = ("httpx", "httpcore")
+LOGGING_NOISY_LEVEL = "WARNING"
