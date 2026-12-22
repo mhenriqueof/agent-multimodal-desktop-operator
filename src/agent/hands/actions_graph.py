@@ -9,7 +9,7 @@ import time
 
 import pyautogui
 import pyperclip
-from langgraph.graph import END, StateGraph
+from langgraph.graph import END, START, StateGraph
 
 from agent.hands.actions_schemas import ActionResult, ActionState
 from agent.planning_schemas import StepType
@@ -391,6 +391,6 @@ def build_graph():
     """
     graph = StateGraph(ActionState)
     graph.add_node("perform_action", perform_action)
-    graph.set_entry_point("perform_action")
+    graph.add_edge(START, "perform_action")
     graph.add_edge("perform_action", END)
     return graph.compile()

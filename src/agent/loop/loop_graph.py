@@ -9,7 +9,7 @@ verifying the result and routing to the next step.
 import logging
 import re
 
-from langgraph.graph import END, StateGraph
+from langgraph.graph import END, START, StateGraph
 
 from agent.brain.answering import AnswerError, compose_answer_text
 from agent.brain.deciding import DecisionError, decide_next_action
@@ -589,7 +589,7 @@ def build_graph():
         "ask": "ask_user_step",
     }
     progress_routes = {"observe": "observe_screen", "end": END}
-    graph.set_entry_point("observe_screen")
+    graph.add_edge(START, "observe_screen")
     graph.add_edge("observe_screen", "describe_screen_step")
     graph.add_edge("describe_screen_step", "decide_step")
     graph.add_conditional_edges("decide_step", route_decision, decision_routes)  # type: ignore
