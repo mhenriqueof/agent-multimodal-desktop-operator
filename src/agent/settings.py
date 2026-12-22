@@ -1,5 +1,11 @@
 """Central configuration constants for the agent."""
 
+
+# --- Data (created at runtime, gitignored) ---
+
+DATA_DIRECTORY = "data"
+
+
 # --- Brain (LLM) ---
 
 BRAIN_MODEL = "openai/gpt-oss-120b"
@@ -60,8 +66,8 @@ SCREEN_STABLE_TIMEOUT_SECONDS = 10.0
 
 # --- Loop ---
 
+LOOP_SCREENSHOT_DIR = f"{DATA_DIRECTORY}/screenshots"
 LOOP_MAX_STEP_RETRIES = 2
-LOOP_SCREENSHOT_DIR = "screenshots"
 LOOP_MIN_SCREEN_CHANGE = 0.001
 LOOP_RECURSION_LIMIT = 200
 LOOP_MAX_ITERATIONS = 25
@@ -90,7 +96,7 @@ LOOP_CLOSE_WORDS = frozenset(
 
 # --- Long-term memory ---
 
-MEMORY_FILE_PATH = "memory.json"
+MEMORY_FILE_PATH = f"{DATA_DIRECTORY}/memory.json"
 MEMORY_FORMAT_VERSION = 1
 MEMORY_MAX_FACTS = 50
 MEMORY_MAX_FACT_CHARS = 200
@@ -151,7 +157,7 @@ USER_WAIT_TIMEOUT_SECONDS = 300.0
 
 # --- Logging ---
 
-LOGGING_DIRECTORY = "logs"
+LOGGING_DIRECTORY = f"{DATA_DIRECTORY}/logs"
 LOGGING_FILE_NAME = "agent.log"
 LOGGING_FILE_MAX_BYTES = 2_000_000
 LOGGING_FILE_BACKUP_COUNT = 3
