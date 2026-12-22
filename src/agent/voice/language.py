@@ -6,7 +6,6 @@ Only Portuguese and English are supported, so a small rule-based check
 is enough: it is free, instant and does not need a request to a model.
 """
 
-import re
 from enum import StrEnum
 
 from agent.settings import (
@@ -14,8 +13,7 @@ from agent.settings import (
     LANGUAGE_PORTUGUESE_LETTERS,
     LANGUAGE_PORTUGUESE_WORDS,
 )
-
-_WORD_REGEX = re.compile(r"[^\W\d_]+")
+from agent.text_utils import extract_words
 
 
 class Language(StrEnum):
@@ -48,7 +46,7 @@ def detect_language(text: str) -> Language:
     if any(letter in LANGUAGE_PORTUGUESE_LETTERS for letter in lowered):
         return Language.PORTUGUESE
 
-    words = _WORD_REGEX.findall(lowered)
+    words = extract_words(lowered)
     portuguese = sum(word in LANGUAGE_PORTUGUESE_WORDS for word in words)
     english = sum(word in LANGUAGE_ENGLISH_WORDS for word in words)
     return Language.PORTUGUESE if portuguese > english else Language.ENGLISH

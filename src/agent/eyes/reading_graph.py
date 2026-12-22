@@ -6,7 +6,7 @@ what is shown in a screenshot, using a vision-capable LLM, and returns
 the answer as plain text.
 """
 
-from langgraph.graph import END, StateGraph
+from langgraph.graph import END, START, StateGraph
 from openai import OpenAI, OpenAIError
 
 from agent.eyes.reading_schemas import ReadingState
@@ -110,6 +110,6 @@ def build_graph():
     """
     graph = StateGraph(ReadingState)
     graph.add_node("read_screen_text", read_screen_text)
-    graph.set_entry_point("read_screen_text")
+    graph.add_edge(START, "read_screen_text")
     graph.add_edge("read_screen_text", END)
     return graph.compile()

@@ -3,9 +3,9 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "agentic-multimodal-desktop-assistant"
+name = "agent-multimodal-computer-use"
+description = "A multimodal AI agent that operates a computer through voice, vision and mouse and keyboard control."
 version = "0.1.0"
-description = "A multimodal AI agent that operates the user's computer via voice, vision, and action."
 requires-python = "==3.14.*"
 dependencies = [
     "aiohttp~=3.14.5",

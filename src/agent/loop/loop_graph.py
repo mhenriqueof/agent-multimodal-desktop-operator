@@ -9,7 +9,7 @@ verifying the result and routing to the next step.
 import logging
 import re
 
-from langgraph.graph import END, StateGraph
+from langgraph.graph import END, START, StateGraph
 
 from agent.brain.answering import AnswerError, compose_answer_text
 from agent.brain.deciding import DecisionError, decide_next_action
@@ -45,6 +45,7 @@ from agent.settings import (
     LOOP_REPEAT_WARNING_COUNT,
     USER_WAIT_TIMEOUT_SECONDS,
 )
+from agent.text_utils import extract_words
 from agent.voice.language import detect_language
 from agent.voice.listening import wait_for_confirmation
 from agent.voice.narration import narrator
@@ -361,7 +362,7 @@ def _shortcut_guard_error(action: NextAction, task: str) -> str | None:
     if action.target.strip().lower() != "close_window":
         return None
 
-    words = set(_WORD_REGEX.findall(task.lower()))
+    words = set(extract_words(task))
     if words & LOOP_CLOSE_WORDS:
         return None
     return (
@@ -589,7 +590,7 @@ def build_graph():
         "ask": "ask_user_step",
     }
     progress_routes = {"observe": "observe_screen", "end": END}
-    graph.set_entry_point("observe_screen")
+    graph.add_edge(START, "observe_screen")
     graph.add_edge("observe_screen", "describe_screen_step")
     graph.add_edge("describe_screen_step", "decide_step")
     graph.add_conditional_edges("decide_step", route_decision, decision_routes)  # type: ignore

@@ -22,7 +22,7 @@ def _build_parser() -> argparse.ArgumentParser:
         The parser with the list and forget sub-commands.
     """
     parser = argparse.ArgumentParser(
-        prog="python -m agent.memory_cli",
+        prog="python -m agent.memory.memory_cli",
         description="See and delete what the agent remembers.",
     )
     commands = parser.add_subparsers(dest="command", required=True)

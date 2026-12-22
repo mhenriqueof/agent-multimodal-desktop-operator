@@ -10,7 +10,7 @@ import os
 import re
 
 from dotenv import load_dotenv
-from langgraph.graph import END, StateGraph
+from langgraph.graph import END, START, StateGraph
 from openai import OpenAI, OpenAIError
 from PIL import Image
 from pydantic import ValidationError
@@ -278,6 +278,6 @@ def build_graph():
     """
     graph = StateGraph(VisionState)
     graph.add_node("locate_element", locate_element)
-    graph.set_entry_point("locate_element")
+    graph.add_edge(START, "locate_element")
     graph.add_edge("locate_element", END)
     return graph.compile()

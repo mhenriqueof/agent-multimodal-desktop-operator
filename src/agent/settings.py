@@ -1,17 +1,24 @@
 """Central configuration constants for the agent."""
 
+
+# --- Data (created at runtime, gitignored) ---
+
+DATA_DIRECTORY = "data"
+
+
+# --- Brain (LLM) ---
+
 BRAIN_MODEL = "openai/gpt-oss-120b"
-EYES_MODEL = "nvidia/nemotron-3.5-super-vl:free"
-
-
-_MAX_TOOL_CALL_ATTEMPTS = 2
-_TOOL_NAME_HINT = (
+BRAIN_MAX_TOOL_CALL_ATTEMPTS = 2
+BRAIN_TOOL_NAME_HINT = (
     "\n\nCall the tool named NextAction exactly. The action you chose "
     "goes in its 'decision' field, never in the tool name."
 )
-BRAIN_MAX_TOOL_CALL_ATTEMPTS = 2
 
 
+# --- Eyes (vision model) ---
+
+EYES_MODEL = "nvidia/nemotron-3.5-super-vl:free"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 EYES_REQUEST_TIMEOUT_SECONDS = 120.0
 EYES_MAX_COMPLETION_TOKENS = 6000
@@ -30,6 +37,8 @@ EYES_SCREEN_DESCRIPTION_QUESTION = (
 EYES_RAW_REPLY_EXCERPT_CHARS = 300
 
 
+# --- Hands (PyAutoGUI input) ---
+
 ACTIONS_MOVE_DURATION_SECONDS = 0.3
 ACTIONS_PAUSE_SECONDS = 0.5
 ACTIONS_CLIPBOARD_DELAY_SECONDS = 0.1
@@ -46,6 +55,8 @@ ACTIONS_ALLOWED_SHORTCUTS = {
 }
 
 
+# --- Screen capture and comparison ---
+
 SCREEN_COMPARE_SIZE = (480, 270)
 SCREEN_COMPARE_PIXEL_TOLERANCE = 25
 SCREEN_STABLE_MAX_CHANGE = 0.001
@@ -53,8 +64,10 @@ SCREEN_STABLE_INTERVAL_SECONDS = 0.5
 SCREEN_STABLE_TIMEOUT_SECONDS = 10.0
 
 
+# --- Loop ---
+
+LOOP_SCREENSHOT_DIR = f"{DATA_DIRECTORY}/screenshots"
 LOOP_MAX_STEP_RETRIES = 2
-LOOP_SCREENSHOT_DIR = "screenshots"
 LOOP_MIN_SCREEN_CHANGE = 0.001
 LOOP_RECURSION_LIMIT = 200
 LOOP_MAX_ITERATIONS = 25
@@ -62,45 +75,6 @@ LOOP_LOG_DESCRIPTION_CHARS = 120
 LOOP_REPEAT_WARNING_COUNT = 2
 LOOP_REPEAT_FAIL_COUNT = 4
 LOOP_REPEAT_EXEMPT_KEYS = frozenset({"pagedown", "pageup"})
-
-
-MEMORY_FILE_PATH = "memory.json"
-MEMORY_FORMAT_VERSION = 1
-MEMORY_MAX_FACTS = 50
-MEMORY_MAX_FACT_CHARS = 200
-MEMORY_SECRET_PATTERN = (
-    r"(?i)(password|passwd|senha|token|secret|api[_ -]?key|cvv|"
-    r"credit card|cart[aã]o|\bcpf\b|sk-[a-z0-9]|[a-z0-9]{32,})"
-)
-
-
-SPEECH_VOICES = {
-    "pt": "pt-BR-FranciscaNeural",
-    "en": "en-US-AriaNeural",
-}
-LANGUAGE_PORTUGUESE_LETTERS = frozenset("ãõçáéíóúâêôà")
-LANGUAGE_PORTUGUESE_WORDS = frozenset(
-    {
-        "o", "de", "da", "para", "pelo", "pela", "na", "nas", "um", "uma",
-        "que", "meu", "minha", "abra", "abrir", "pesquise", "pesquisar",
-        "procure", "encontre", "qual", "quais", "quem", "quanto", "quantos",
-        "sobre", "mais", "barato", "preco", "onde", "como", "quero",
-    }
-)  # fmt: skip
-LANGUAGE_ENGLISH_WORDS = frozenset(
-    {
-        "the", "of", "for", "and", "to", "is", "what", "who", "which", "how",
-        "open", "search", "find", "folder", "on", "in", "my", "cheapest",
-        "price", "score",
-    }
-)  # fmt: skip
-SPEECH_SYNTHESIS_TIMEOUT_SECONDS = 20.0
-SPEECH_AUDIO_FILE_NAME = "speech.mp3"
-
-
-USER_WAIT_TIMEOUT_SECONDS = 300.0
-
-
 LOOP_CAPTCHA_KEYWORDS = frozenset(
     {
         "captcha",
@@ -120,6 +94,50 @@ LOOP_CLOSE_WORDS = frozenset(
 )  # fmt: skip
 
 
+# --- Long-term memory ---
+
+MEMORY_FILE_PATH = f"{DATA_DIRECTORY}/memory.json"
+MEMORY_FORMAT_VERSION = 1
+MEMORY_MAX_FACTS = 50
+MEMORY_MAX_FACT_CHARS = 200
+MEMORY_SECRET_PATTERN = (
+    r"(?i)(password|passwd|senha|token|secret|api[_ -]?key|cvv|"
+    r"credit card|cart[aã]o|\bcpf\b|sk-[a-z0-9]|[a-z0-9]{32,})"
+)
+
+
+# --- Language detection ---
+
+LANGUAGE_PORTUGUESE_LETTERS = frozenset("ãõçáéíóúâêôà")
+LANGUAGE_PORTUGUESE_WORDS = frozenset(
+    {
+        "o", "de", "da", "para", "pelo", "pela", "na", "nas", "um", "uma",
+        "que", "meu", "minha", "abra", "abrir", "pesquise", "pesquisar",
+        "procure", "encontre", "qual", "quais", "quem", "quanto", "quantos",
+        "sobre", "mais", "barato", "preco", "onde", "como", "quero",
+    }
+)  # fmt: skip
+LANGUAGE_ENGLISH_WORDS = frozenset(
+    {
+        "the", "of", "for", "and", "to", "is", "what", "who", "which", "how",
+        "open", "search", "find", "folder", "on", "in", "my", "cheapest",
+        "price", "score",
+    }
+)  # fmt: skip
+
+
+# --- Speech output (text-to-speech) ---
+
+SPEECH_VOICES = {
+    "pt": "pt-BR-FranciscaNeural",
+    "en": "en-US-AriaNeural",
+}
+SPEECH_SYNTHESIS_TIMEOUT_SECONDS = 20.0
+SPEECH_AUDIO_FILE_NAME = "speech.mp3"
+
+
+# --- Listening (hotkey, recording, transcription) ---
+
 LISTENING_HOTKEY_VIRTUAL_KEY = 0x4D
 LISTENING_HOTKEY_POLL_SECONDS = 0.05
 LISTENING_HOTKEY_START_TIMEOUT_SECONDS = 2.0
@@ -134,9 +152,12 @@ LISTENING_CONFIRM_SPOKEN = {
     "pt": "Quando terminar, pressione Control Alt M.",
     "en": "When you are done, press Control Alt M.",
 }
+USER_WAIT_TIMEOUT_SECONDS = 300.0
 
 
-LOGGING_DIRECTORY = "logs"
+# --- Logging ---
+
+LOGGING_DIRECTORY = f"{DATA_DIRECTORY}/logs"
 LOGGING_FILE_NAME = "agent.log"
 LOGGING_FILE_MAX_BYTES = 2_000_000
 LOGGING_FILE_BACKUP_COUNT = 3
