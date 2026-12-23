@@ -34,7 +34,7 @@ def _request_answer(client: OpenAI, data_uri: str, question: str) -> str:
     Sends the screenshot and the question to the vision model.
 
     Args:
-        client: The OpenAI-compatible client pointed at OpenRouter.
+        client: The OpenAI-compatible client pointed at the Eyes provider.
         data_uri: The screenshot encoded as a base64 data URI.
         question: What to read from the screen.
 

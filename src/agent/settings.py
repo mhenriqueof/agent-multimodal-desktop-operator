@@ -18,8 +18,8 @@ BRAIN_TOOL_NAME_HINT = (
 
 # --- Eyes (vision model) ---
 
-EYES_MODEL = "nvidia/nemotron-3.5-super-vl:free"
-OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+EYES_MODEL = "gemini-3.5-flash-lite"
+EYES_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 EYES_REQUEST_TIMEOUT_SECONDS = 120.0
 EYES_MAX_COMPLETION_TOKENS = 6000
 EYES_SCREEN_DESCRIPTION_QUESTION = (
