@@ -11,6 +11,7 @@ import re
 
 from langgraph.graph import END, START, StateGraph
 
+from agent.brain.announcing import AnnouncementError, compose_announcement
 from agent.brain.answering import AnswerError, compose_answer_text
 from agent.brain.deciding import DecisionError, decide_next_action
 from agent.brain.remembering import RememberingError, update_facts
@@ -46,7 +47,7 @@ from agent.settings import (
     USER_WAIT_TIMEOUT_SECONDS,
 )
 from agent.text_utils import extract_words
-from agent.voice.language import detect_language
+from agent.voice.language import Language, detect_language
 from agent.voice.listening import wait_for_confirmation
 from agent.voice.narration import narrator
 from agent.voice.speech import say
@@ -919,6 +920,25 @@ def remember_run(state: LoopState) -> None:
             logger.info("forgot: %s", fact)
 
 
+def _announce(task: str, language: Language) -> None:
+    """
+    Says, in the background, what the agent is about to do.
+
+    A failure is only logged, because the task does not depend on it.
+
+    Args:
+        task: The raw text task received from the user.
+        language: The language of the task.
+    """
+    try:
+        announcement = compose_announcement(task)
+    except AnnouncementError as error:
+        logger.warning("%s", error)
+        return
+    logger.info("Maya: %s", announcement)
+    narrator.narrate(announcement, language)
+
+
 def run_loop(task: str) -> LoopState:
     """
     Runs the whole agent loop for a task. A DONE run also updates the long-term memory.
@@ -935,8 +955,10 @@ def run_loop(task: str) -> LoopState:
         ScreenCaptureError: If old screenshots cannot be deleted.
     """
     clear_screenshots()
+    initial_state = LoopState(task=task, language=detect_language(task))
+    _announce(initial_state.task, initial_state.language)
     output = build_graph().invoke(
-        LoopState(task=task, language=detect_language(task)),
+        initial_state,
         {"recursion_limit": LOOP_RECURSION_LIMIT},
     )
     narrator.wait_until_quiet()
