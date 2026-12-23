@@ -17,11 +17,11 @@ from pydantic import ValidationError
 
 from agent.eyes.vision_schemas import VisionState, VisualTarget
 from agent.settings import (
+    EYES_BASE_URL,
     EYES_MAX_COMPLETION_TOKENS,
     EYES_MODEL,
     EYES_RAW_REPLY_EXCERPT_CHARS,
     EYES_REQUEST_TIMEOUT_SECONDS,
-    OPENROUTER_BASE_URL,
 )
 
 load_dotenv()
@@ -52,23 +52,23 @@ class VisionError(Exception):
 
 def _get_client() -> OpenAI:
     """
-    Creates the OpenAI-compatible client pointed at OpenRouter.
+    Creates the OpenAI-compatible client pointed at the Eyes provider.
 
     Automatic retries are disabled so that failures surface immediately;
     retry and fallback policy belongs to the caller, not the client.
 
     Returns:
-        An OpenAI client configured for OpenRouter.
+        An OpenAI client configured for the Google API.
 
     Raises:
-        ValueError: If the OPENROUTER_API_KEY environment variable is not set.
+        ValueError: If the GOOGLE_API_KEY environment variable is not set.
     """
-    api_key = os.getenv("OPENROUTER_API_KEY")
+    api_key = os.getenv("GOOGLE_API_KEY")
     if not api_key:
-        raise ValueError("OPENROUTER_API_KEY is not set. Add it to your .env file.")
+        raise ValueError("GOOGLE_API_KEY is not set. Add it to your .env file.")
 
     return OpenAI(
-        base_url=OPENROUTER_BASE_URL,
+        base_url=EYES_BASE_URL,
         api_key=api_key,
         timeout=EYES_REQUEST_TIMEOUT_SECONDS,
         max_retries=0,
@@ -128,7 +128,7 @@ def _request_reply(client: OpenAI, data_uri: str, target_description: str) -> st
     Sends the screenshot and target description to the vision model.
 
     Args:
-        client: The OpenAI-compatible client pointed at OpenRouter.
+        client: The OpenAI-compatible client pointed at the Eyes provider.
         data_uri: The screenshot encoded as a base64 data URI.
         target_description: Plain-language description of the element.
 

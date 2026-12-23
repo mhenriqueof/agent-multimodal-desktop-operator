@@ -17,22 +17,23 @@ from agent.eyes.vision_graph import (
     locate_element,
 )
 from agent.eyes.vision_schemas import VisionState
+from agent.settings import EYES_BASE_URL
 
 SCREENSHOT = "tests/fixtures/sample_screenshot_amazon_homepage.png"
 
 
 def test_get_client_raises_without_api_key(monkeypatch):
     """A missing key must fail loudly, not send an unauthenticated request."""
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     with pytest.raises(ValueError):
         _get_client()
 
 
-def test_get_client_targets_openrouter_without_retries(monkeypatch):
-    """The client must point at OpenRouter and must not retry on its own."""
-    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+def test_get_client_targets_eyes_provider_without_retries(monkeypatch):
+    """The client must point at the Eyes provider and must not retry on its own."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     client = _get_client()
-    assert "openrouter.ai" in str(client.base_url)
+    assert str(client.base_url) == EYES_BASE_URL
     assert client.max_retries == 0
 
 
