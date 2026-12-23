@@ -261,10 +261,13 @@ def _with_repeat_warning(state: LoopState) -> str | None:
         made LOOP_REPEAT_WARNING_COUNT times or more. None if there is
         neither.
     """
+    scroll_keys = {
+        f"{DecisionType.PRESS_KEY.value}:{key}" for key in LOOP_REPEAT_EXEMPT_KEYS
+    }
     repeated = [
         key
         for key, count in state.decision_counts.items()
-        if count >= LOOP_REPEAT_WARNING_COUNT
+        if count >= LOOP_REPEAT_WARNING_COUNT and key not in scroll_keys
     ]
     if not repeated:
         return state.error
