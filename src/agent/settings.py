@@ -35,6 +35,7 @@ EYES_SCREEN_DESCRIPTION_QUESTION = (
     "a security check). Do not guess what is not visible."
 )
 EYES_RAW_REPLY_EXCERPT_CHARS = 300
+EYES_MAX_RATE_LIMIT_WAIT_SECONDS = 65.0
 
 
 # --- Hands (PyAutoGUI input) ---
