@@ -499,6 +499,30 @@ def act_on_step(state: LoopState) -> LoopState:
     )
 
 
+def _no_effect_error(step: ActionStep) -> str:
+    """
+    Describes an action that did not change the screen.
+
+    Args:
+        step: The step that was performed.
+
+    Returns:
+        The error message, with advice when the step was a scroll down.
+    """
+    message = f"{step.step_type.value} had no visible effect on the screen."
+    is_scroll_down = (
+        step.step_type == StepType.PRESS_KEY
+        and step.target.strip().lower() == "pagedown"
+    )
+    if is_scroll_down:
+        message += (
+            " This is the bottom of the page: do not press pagedown again. "
+            "If you need more results, click the 'Next' page button, which "
+            "may be on this screen. Press pageup only if it is not there."
+        )
+    return message
+
+
 def verify_step(state: LoopState) -> LoopState:
     """
     Node: checks that the last action had a visible effect on the screen.
@@ -543,6 +567,7 @@ def verify_step(state: LoopState) -> LoopState:
     }
     if change <= LOOP_MIN_SCREEN_CHANGE:
         update["error"] = f"{step.step_type.value} had no visible effect on the screen."
+        update["error"] = _no_effect_error(step)
     return state.model_copy(update=update)
 
 
