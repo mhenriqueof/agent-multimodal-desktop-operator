@@ -9,7 +9,12 @@ Groq-hosted LLM with structured output.
 import os
 
 from dotenv import load_dotenv
-from groq import BadRequestError
+from groq import (
+    APIConnectionError,
+    BadRequestError,
+    InternalServerError,
+    RateLimitError,
+)
 from langchain_core.runnables import Runnable
 from langchain_groq import ChatGroq
 from pydantic import SecretStr
@@ -203,7 +208,7 @@ def _get_llm() -> Runnable:
     if not api_key:
         raise ValueError("GROQ_API_KEY is not set. Add it to your .env file.")
 
-    llm = ChatGroq(model=BRAIN_MODEL, api_key=SecretStr(api_key), temperature=0)  # type: ignore
+    llm = ChatGroq(model=BRAIN_MODEL, api_key=SecretStr(api_key), temperature=0)
     return llm.with_structured_output(NextAction)
 
 
@@ -311,6 +316,8 @@ def decide_next_action(
                 raise DecisionError(
                     f"The Brain's reply was rejected: {error}"
                 ) from error
+        except (APIConnectionError, InternalServerError, RateLimitError) as error:
+            raise DecisionError(f"The Brain request failed: {error}") from error
 
     if not isinstance(result, NextAction):
         raise DecisionError("The Brain returned no usable decision.")

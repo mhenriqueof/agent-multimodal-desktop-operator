@@ -8,6 +8,7 @@ answer suitable for being spoken, using a Groq-hosted LLM.
 import os
 
 from dotenv import load_dotenv
+from groq import APIConnectionError, InternalServerError, RateLimitError
 from langchain_groq import ChatGroq
 from pydantic import SecretStr
 
@@ -121,7 +122,12 @@ def compose_answer_text(task: str, observations: list[str], actions: list[str]) 
         f"What the agent did:\n{done}\n\n"
         f"What was read from the screen:\n{readings}"
     )
-    response = _get_llm().invoke([("system", _SYSTEM_PROMPT), ("human", human_message)])
+    try:
+        response = _get_llm().invoke(
+            [("system", _SYSTEM_PROMPT), ("human", human_message)]
+        )
+    except (APIConnectionError, InternalServerError, RateLimitError) as error:
+        raise AnswerError(f"The answer request failed: {error}") from error
 
     content = response.content
     if not isinstance(content, str) or not content.strip():
