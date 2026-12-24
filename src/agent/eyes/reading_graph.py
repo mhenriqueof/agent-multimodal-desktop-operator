@@ -10,7 +10,12 @@ from langgraph.graph import END, START, StateGraph
 from openai import OpenAI, OpenAIError
 
 from agent.eyes.reading_schemas import ReadingState
-from agent.eyes.vision_graph import VisionError, _get_client, _image_to_data_uri
+from agent.eyes.vision_graph import (
+    VisionError,
+    _create_completion,
+    _get_client,
+    _image_to_data_uri,
+)
 from agent.settings import EYES_MAX_COMPLETION_TOKENS, EYES_MODEL
 
 _SYSTEM_PROMPT = (
@@ -46,7 +51,8 @@ def _request_answer(client: OpenAI, data_uri: str, question: str) -> str:
             or the reply text is empty.
     """
     try:
-        response = client.chat.completions.create(
+        response = _create_completion(
+            client,
             model=EYES_MODEL,
             temperature=0,
             max_tokens=EYES_MAX_COMPLETION_TOKENS,
