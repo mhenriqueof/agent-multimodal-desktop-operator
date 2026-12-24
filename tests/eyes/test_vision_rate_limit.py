@@ -3,7 +3,7 @@
 from unittest.mock import Mock
 
 import pytest
-from openai import RateLimitError
+from openai import InternalServerError, RateLimitError
 
 from agent.eyes import vision_graph
 
@@ -42,3 +42,15 @@ def test_create_completion_gives_up(monkeypatch, message):
     with pytest.raises(RateLimitError):
         vision_graph._create_completion(client, model="m")
     sleep.assert_not_called()
+
+
+def test_create_completion_backs_off_on_server_errors(monkeypatch):
+    """A short demand spike must not fail the run."""
+    sleep = Mock()
+    monkeypatch.setattr(vision_graph.time, "sleep", sleep)
+    busy = InternalServerError("busy", response=Mock(), body=None)
+    client = Mock()
+    client.chat.completions.create.side_effect = [busy, busy, "response"]
+
+    assert vision_graph._create_completion(client, model="m") == "response"
+    assert [call.args[0] for call in sleep.call_args_list] == [4.0, 8.0]
