@@ -14,7 +14,7 @@ from typing import Any
 
 from dotenv import load_dotenv
 from langgraph.graph import END, START, StateGraph
-from openai import OpenAI, OpenAIError, RateLimitError
+from openai import InternalServerError, OpenAI, OpenAIError, RateLimitError
 from openai.types.chat import ChatCompletion
 from PIL import Image
 from pydantic import ValidationError
@@ -27,6 +27,7 @@ from agent.settings import (
     EYES_MODEL,
     EYES_RAW_REPLY_EXCERPT_CHARS,
     EYES_REQUEST_TIMEOUT_SECONDS,
+    EYES_SERVER_ERROR_BACKOFF_SECONDS,
 )
 
 load_dotenv()
@@ -278,7 +279,7 @@ def locate_element(state: VisionState) -> VisionState:
     )
 
 
-def _create_completion(client: OpenAI, **request: Any) -> ChatCompletion:
+def _create_respecting_rate_limit(client: OpenAI, **request: Any) -> ChatCompletion:
     """
     Sends a chat request, waiting once if the provider asks to slow down.
 
@@ -303,6 +304,30 @@ def _create_completion(client: OpenAI, **request: Any) -> ChatCompletion:
         logger.info("Rate limit reached, waiting %.0f s...", delay)
         time.sleep(delay)
         return client.chat.completions.create(**request)
+
+
+def _create_completion(client: OpenAI, **request: Any) -> ChatCompletion:
+    """
+    Sends a chat request, backing off while the provider has server errors.
+
+    Args:
+        client: The OpenAI-compatible client of the Eyes provider.
+        **request: The arguments of the chat completion request.
+
+    Returns:
+        The provider's response.
+
+    Raises:
+        OpenAIError: If the request fails for another reason, or the
+            server errors outlast every wait.
+    """
+    for delay in EYES_SERVER_ERROR_BACKOFF_SECONDS:
+        try:
+            return _create_respecting_rate_limit(client, **request)
+        except InternalServerError:
+            logger.info("The vision provider is busy, waiting %.0f s...", delay)
+            time.sleep(delay)
+    return _create_respecting_rate_limit(client, **request)
 
 
 def build_graph():
