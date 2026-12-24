@@ -528,9 +528,9 @@ def verify_step(state: LoopState) -> LoopState:
     Node: checks that the last action had a visible effect on the screen.
 
     Waits until the screen is stable, then compares it with the screenshot
-    taken before the action. Only the steps that send input (type_text
-    and press_key) are verified. If the action already failed,
-    or the step type sends no input, the state is returned as it is.
+    taken before the action. Only the step types in _VERIFIED_STEP_TYPES
+    are verified. If the action already failed, or its step type is not
+    verified, the state is returned as it is.
 
     This only detects whether the screen reacted at all, not whether it
     reacted correctly. A page that never settles (constant animation) is
@@ -566,7 +566,6 @@ def verify_step(state: LoopState) -> LoopState:
         "screenshot_path": after_path,
     }
     if change <= LOOP_MIN_SCREEN_CHANGE:
-        update["error"] = f"{step.step_type.value} had no visible effect on the screen."
         update["error"] = _no_effect_error(step)
     return state.model_copy(update=update)
 
