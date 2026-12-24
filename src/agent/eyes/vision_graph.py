@@ -6,12 +6,16 @@ within a screenshot using a vision-capable LLM, returning its pixel coordinates.
 """
 
 import base64
+import logging
 import os
 import re
+import time
+from typing import Any
 
 from dotenv import load_dotenv
 from langgraph.graph import END, START, StateGraph
-from openai import OpenAI, OpenAIError
+from openai import OpenAI, OpenAIError, RateLimitError
+from openai.types.chat import ChatCompletion
 from PIL import Image
 from pydantic import ValidationError
 
@@ -19,6 +23,7 @@ from agent.eyes.vision_schemas import VisionState, VisualTarget
 from agent.settings import (
     EYES_BASE_URL,
     EYES_MAX_COMPLETION_TOKENS,
+    EYES_MAX_RATE_LIMIT_WAIT_SECONDS,
     EYES_MODEL,
     EYES_RAW_REPLY_EXCERPT_CHARS,
     EYES_REQUEST_TIMEOUT_SECONDS,
@@ -44,6 +49,10 @@ _SYSTEM_PROMPT = (
 
 _FOUND_PATTERN = re.compile(r'"?found"?\s*[:=]\s*(true|false)', re.IGNORECASE)
 _COORDINATE_PATTERN = r'(?<![A-Za-z0-9_])"?{axis}"?\s*[:=]\s*(-?\d+(?:\.\d+)?)'
+
+logger = logging.getLogger(__name__)
+
+_RETRY_DELAY_PATTERN = re.compile(r"retry in (\d+(?:\.\d+)?)s", re.IGNORECASE)
 
 
 class VisionError(Exception):
@@ -141,7 +150,8 @@ def _request_reply(client: OpenAI, data_uri: str, target_description: str) -> st
             reply text is empty.
     """
     try:
-        response = client.chat.completions.create(
+        response = _create_completion(
+            client,
             model=EYES_MODEL,
             temperature=0,
             max_tokens=EYES_MAX_COMPLETION_TOKENS,
@@ -266,6 +276,33 @@ def locate_element(state: VisionState) -> VisionState:
         target_description=state.target_description,
         result=result,
     )
+
+
+def _create_completion(client: OpenAI, **request: Any) -> ChatCompletion:
+    """
+    Sends a chat request, waiting once if the provider asks to slow down.
+
+    Args:
+        client: The OpenAI-compatible client of the Eyes provider.
+        **request: The arguments of the chat completion request.
+
+    Returns:
+        The provider's response.
+
+    Raises:
+        OpenAIError: If the request fails, the requested wait is missing
+            or too long, or the second attempt fails too.
+    """
+    try:
+        return client.chat.completions.create(**request)
+    except RateLimitError as error:
+        match = _RETRY_DELAY_PATTERN.search(str(error))
+        if match is None or float(match.group(1)) > EYES_MAX_RATE_LIMIT_WAIT_SECONDS:
+            raise
+        delay = float(match.group(1)) + 1
+        logger.info("Rate limit reached, waiting %.0f s...", delay)
+        time.sleep(delay)
+        return client.chat.completions.create(**request)
 
 
 def build_graph():
