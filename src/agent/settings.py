@@ -95,7 +95,14 @@ LOOP_CLOSE_WORDS = frozenset(
         "sair", "saia",
     }
 )  # fmt: skip
-
+LOOP_RISKY_WORDS = frozenset(
+    {
+        "buy", "purchase", "pay", "checkout", "delete", "remove", "uninstall",
+        "send", "submit",
+        "comprar", "compre", "pagar", "pague", "finalizar", "excluir", "exclua",
+        "apagar", "apague", "remover", "remova", "desinstalar", "enviar", "envie",
+    }
+)  # fmt: skip
 
 # --- Long-term memory ---
 
