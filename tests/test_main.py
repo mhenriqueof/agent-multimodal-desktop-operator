@@ -5,29 +5,32 @@ from unittest.mock import Mock
 import pytest
 
 from agent import __main__ as app
-from agent.loop.loop_schemas import LoopState, LoopStatus
-
-
-def test_get_task_waits_on_keyboard_and_voice(monkeypatch):
-    """Both ways of giving a task must be available at once."""
-    keyboard, voice = Mock(), Mock()
-    monkeypatch.setattr(app, "KeyboardTaskSource", Mock(return_value=keyboard))
-    monkeypatch.setattr(app, "VoiceTaskSource", Mock(return_value=voice))
-    wait = Mock(return_value="open paint")
-    monkeypatch.setattr(app, "wait_for_task", wait)
-
-    assert app.get_task() == "open paint"
-    wait.assert_called_once_with([keyboard, voice])
+from agent.screen import ScreenCaptureError
 
 
 @pytest.mark.parametrize(
-    ("status", "exit_code"), [(LoopStatus.DONE, 0), (LoopStatus.FAILED, 1)]
+    ("task", "expected"),
+    [("Exit.", True), ("sair", True), ("quit Spotify", False)],
 )
-def test_main_exit_code_reflects_the_run(monkeypatch, status, exit_code):
-    """A failed run must be visible to whoever launched the agent."""
-    monkeypatch.setattr(app, "setup_logging", Mock())
-    monkeypatch.setattr(app, "get_task", Mock(return_value="task"))
-    state = LoopState(task="task", status=status)
-    monkeypatch.setattr(app, "run_loop", Mock(return_value=state))
+def test_is_exit_command_needs_the_command_alone(task, expected):
+    """Closing a program must not close the agent."""
+    assert app.is_exit_command(task) is expected
 
-    assert app.main() == exit_code
+
+def test_main_runs_tasks_until_exit(monkeypatch):
+    """The agent must take one task after another."""
+    monkeypatch.setattr(app, "setup_logging", Mock())
+    monkeypatch.setattr(app, "get_task", Mock(side_effect=["one", "two", "exit"]))
+    run = Mock()
+    monkeypatch.setattr(app, "run_task", run)
+
+    assert app.main() == 0
+    assert [c.args[0] for c in run.call_args_list] == ["one", "two"]
+
+
+def test_run_task_survives_an_expected_failure(monkeypatch):
+    """One failed task must not close the agent."""
+    error = ScreenCaptureError("locked screen")
+    monkeypatch.setattr(app, "run_loop", Mock(side_effect=error))
+
+    app.run_task("task")
