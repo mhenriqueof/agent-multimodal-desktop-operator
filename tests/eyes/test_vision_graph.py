@@ -31,8 +31,9 @@ def test_get_client_raises_without_api_key(monkeypatch):
 
 def test_get_client_targets_eyes_provider_without_retries(monkeypatch):
     """The client must point at the Eyes provider and must not retry on its own."""
-    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
     client = _get_client()
+    assert client.api_key == "test-key"
     assert str(client.base_url) == EYES_BASE_URL
     assert client.max_retries == 0
 

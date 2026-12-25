@@ -21,12 +21,25 @@ dependencies = [
     "sounddevice~=0.5.6",
 ]
 
+[dependency-groups]
+dev = [
+    "pyright==1.1.414",
+    "pytest==9.2.0",
+    "ruff==0.17.7",
+]
+
 [tool.ruff]
 line-length = 88
 target-version = "py314"
 
 [tool.ruff.lint]
 extend-select = ["I"]
+
+[tool.pyright]
+include = ["src"]
+typeCheckingMode = "standard"
+pythonVersion = "3.14"
+pythonPlatform = "Windows"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
