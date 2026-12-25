@@ -19,3 +19,14 @@ def test_poll_survives_a_failed_transcription():
     record = Mock(side_effect=TranscriptionError("offline"))
 
     assert VoiceTaskSource(lambda: True, record).poll() is None
+
+
+def test_clear_discards_a_pending_request():
+    """A press made during a run must not start a recording later."""
+    record = Mock()
+    source = VoiceTaskSource(Mock(side_effect=[True, False]), record)
+
+    source.clear()
+
+    assert source.poll() is None
+    record.assert_not_called()

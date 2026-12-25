@@ -35,3 +35,25 @@ def test_poll_skips_blank_lines_and_strips_the_task():
         task = source.poll()
 
     assert task == "open a folder"
+
+
+def test_clear_discards_lines_typed_before_it():
+    """A line typed during a run must not start the next one."""
+    gate, done = threading.Event(), threading.Event()
+    lines = iter(["old task"])
+
+    def read_line() -> str:
+        gate.wait()
+        try:
+            return next(lines)
+        except StopIteration:
+            done.set()
+            raise EOFError from None
+
+    source = KeyboardTaskSource(read_line)
+    source.poll()
+    gate.set()
+    assert done.wait(2)
+    source.clear()
+
+    assert source.poll() is None

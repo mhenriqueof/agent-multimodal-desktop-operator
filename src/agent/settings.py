@@ -171,4 +171,7 @@ LOGGING_NOISY_LEVEL = "WARNING"
 # --- Task input ---
 
 TASK_INPUT_POLL_SECONDS = 0.1
-TASK_INPUT_PROMPT = "Type a task and press Enter, or press Ctrl+Alt+M to speak."
+TASK_INPUT_PROMPT = (
+    "Type a task and press Enter, or press Ctrl+Alt+M to speak. Say 'exit' to quit."
+)
+TASK_INPUT_EXIT_COMMANDS = frozenset({"exit", "quit", "sair"})

@@ -40,19 +40,33 @@ class VoiceTaskSource:
         Returns:
             The spoken task, or None if there is none or it failed.
         """
-        if not self._available:
+        if not self._consume_request():
             return None
-        try:
-            if not self._was_requested():
-                return None
-        except HotkeyError as error:
-            logger.warning("Voice input is off: %s", error)
-            self._available = False
-            return None
-
         try:
             task = self._record().strip()
         except (RecordingError, TranscriptionError) as error:
             logger.warning("Voice input failed: %s", error)
             return None
         return task or None
+
+    def clear(self) -> None:
+        """Discards a hotkey press that was not used yet."""
+        self._consume_request()
+
+    def _consume_request(self) -> bool:
+        """
+        Checks for a request to speak, and uses it up.
+
+        Voice input is turned off if the hotkey cannot be registered.
+
+        Returns:
+            True if the user asked to speak.
+        """
+        if not self._available:
+            return False
+        try:
+            return self._was_requested()
+        except HotkeyError as error:
+            logger.warning("Voice input is off: %s", error)
+            self._available = False
+            return False

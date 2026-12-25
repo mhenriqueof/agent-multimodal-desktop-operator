@@ -1,26 +1,35 @@
 """
-Entry point of the agent: takes one task, typed or spoken, and runs it.
+Entry point of the agent: runs tasks, typed or spoken, until told to quit.
 
 Usage:
     python -m agent
 """
 
 import logging
+from collections.abc import Sequence
+
+from langgraph.errors import GraphRecursionError
 
 from agent.logging_setup import setup_logging
 from agent.loop.loop_graph import run_loop
 from agent.loop.loop_schemas import LoopStatus
-from agent.settings import TASK_INPUT_PROMPT
+from agent.screen import ScreenCaptureError
+from agent.settings import TASK_INPUT_EXIT_COMMANDS, TASK_INPUT_PROMPT
 from agent.task_input.keyboard import KeyboardTaskSource
+from agent.task_input.source import TaskSource
 from agent.task_input.voice import VoiceTaskSource
 from agent.task_input.waiting import wait_for_task
+from agent.text_utils import extract_words
 
 logger = logging.getLogger(__name__)
 
 
-def get_task() -> str:
+def get_task(sources: Sequence[TaskSource]) -> str:
     """
-    Waits for a task, typed or spoken.
+    Waits for a task from any of the sources.
+
+    Args:
+        sources: Where tasks can come from.
 
     Returns:
         The task, without surrounding whitespace.
@@ -28,30 +37,64 @@ def get_task() -> str:
     Raises:
         ValueError: If the GROQ_API_KEY environment variable is not set.
     """
+    for source in sources:
+        source.clear()
     print(TASK_INPUT_PROMPT, flush=True)
-    task = wait_for_task([KeyboardTaskSource(), VoiceTaskSource()])
+    task = wait_for_task(sources)
     logger.info("Task: %s", task)
     return task
 
 
-def main() -> int:
+def is_exit_command(task: str) -> bool:
     """
-    Sets up logging, gets a task and runs the agent on it.
+    Checks whether the user asked to quit.
+
+    Only a command on its own counts, so a task that merely contains
+    one (such as "quit Spotify") still runs.
+
+    Args:
+        task: What the user typed or said.
 
     Returns:
-        The exit code: 0 if the task was done, 1 otherwise.
+        True if the whole task is an exit command.
     """
-    setup_logging()
-    task = get_task()
-    if not task:
-        logger.info("No task given.")
-        return 1
+    return " ".join(extract_words(task)) in TASK_INPUT_EXIT_COMMANDS
 
-    state = run_loop(task)
+
+def run_task(task: str) -> None:
+    """
+    Runs one task and reports how it went.
+
+    Args:
+        task: The task to run.
+    """
+    try:
+        state = run_loop(task)
+    except (ScreenCaptureError, GraphRecursionError) as error:
+        logger.error("The task failed: %s", error)
+        return
+
     if state.status != LoopStatus.DONE:
         logger.error("The task failed: %s", state.error)
-        return 1
+        return
     logger.info("Done: %s", state.answer)
+
+
+def main() -> int:
+    """
+    Sets up logging and runs tasks until the user quits.
+
+    Returns:
+        The exit code, 0 when the user quits.
+    """
+    setup_logging()
+    sources = [KeyboardTaskSource(), VoiceTaskSource()]
+    try:
+        while not is_exit_command(task := get_task(sources)):
+            run_task(task)
+    except KeyboardInterrupt:
+        pass
+    logger.info("Take care!")
     return 0
 
 
