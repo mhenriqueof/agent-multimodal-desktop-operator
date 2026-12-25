@@ -1,5 +1,5 @@
 """
-Entry point of the agent: takes one task, by voice or keyboard, and runs it.
+Entry point of the agent: takes one task, typed or spoken, and runs it.
 
 Usage:
     python -m agent
@@ -10,35 +10,28 @@ import logging
 from agent.logging_setup import setup_logging
 from agent.loop.loop_graph import run_loop
 from agent.loop.loop_schemas import LoopStatus
-from agent.voice.hotkey import HotkeyError
-from agent.voice.listening import listen
-from agent.voice.recording import RecordingError
-from agent.voice.transcription import TranscriptionError
+from agent.settings import TASK_INPUT_PROMPT
+from agent.task_input.keyboard import KeyboardTaskSource
+from agent.task_input.voice import VoiceTaskSource
+from agent.task_input.waiting import wait_for_task
 
 logger = logging.getLogger(__name__)
 
 
 def get_task() -> str:
     """
-    Gets the task by voice, falling back to the keyboard.
+    Waits for a task, typed or spoken.
 
     Returns:
-        The task, without surrounding whitespace. Empty if the user
-        neither said nor typed anything.
+        The task, without surrounding whitespace.
 
     Raises:
         ValueError: If the GROQ_API_KEY environment variable is not set.
     """
-    try:
-        task = listen().strip()
-    except (HotkeyError, RecordingError, TranscriptionError) as error:
-        logger.warning("Voice input failed: %s", error)
-        task = ""
-
-    if task:
-        logger.info("Heard: %s", task)
-        return task
-    return input("Type the task: ").strip()
+    print(TASK_INPUT_PROMPT, flush=True)
+    task = wait_for_task([KeyboardTaskSource(), VoiceTaskSource()])
+    logger.info("Task: %s", task)
+    return task
 
 
 def main() -> int:

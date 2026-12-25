@@ -1,15 +1,13 @@
 """
-Input of the user's spoken words.
+Input of the user's spoken words and key presses.
 
-Waits for the global hotkey, records the voice until the hotkey is
-pressed again, and converts it into text. listen() is the single place
-to swap in another way of starting to listen, such as a wake word.
+Records the voice between two presses of the global hotkey and converts
+it into text. The same hotkey also works as a "done" signal.
 """
 
 from agent.settings import (
     LISTENING_CONFIRM_PROMPT,
     LISTENING_RECORDING_PROMPT,
-    LISTENING_START_PROMPT,
 )
 from agent.voice.hotkey import HotkeyListener
 from agent.voice.recording import pcm_to_wav, record_until
@@ -18,32 +16,32 @@ from agent.voice.transcription import transcribe_wav
 _hotkey = HotkeyListener()
 
 
-def listen(timeout_seconds: float | None = None) -> str:
+def start_requested() -> bool:
     """
-    Waits for the user to speak, and returns what they said as text.
-
-    The user presses the hotkey to start, speaks, and presses it again
-    to stop. The microphone is only open between the two presses.
-
-    Args:
-        timeout_seconds: How long to wait for the first press. None
-            waits forever.
+    Checks, without waiting, whether the user asked to speak.
 
     Returns:
-        The recognized text. Empty if the first press did not come in
-        time, or nothing was recorded or recognized.
+        True if the hotkey was pressed since the last check.
 
     Raises:
         HotkeyError: If the hotkey cannot be registered.
+    """
+    _hotkey.start()
+    return _hotkey.consume_press()
+
+
+def record_task() -> str:
+    """
+    Records until the hotkey is pressed again, and transcribes it.
+
+    Returns:
+        The recognized text, or empty if nothing was captured.
+
+    Raises:
         RecordingError: If the microphone cannot be recorded.
         TranscriptionError: If the speech cannot be converted into text.
         ValueError: If the GROQ_API_KEY environment variable is not set.
     """
-    _hotkey.start()
-    print(LISTENING_START_PROMPT, flush=True)
-    if not _hotkey.wait_for_press(timeout_seconds):
-        return ""
-
     print(LISTENING_RECORDING_PROMPT, flush=True)
     pcm = record_until(_hotkey.wait_for_press)
     if not pcm:

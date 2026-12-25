@@ -148,7 +148,6 @@ LISTENING_SAMPLE_RATE = 16000
 LISTENING_MAX_RECORDING_SECONDS = 30.0
 LISTENING_TRANSCRIPTION_MODEL = "whisper-large-v3-turbo"
 LISTENING_TRANSCRIPTION_TIMEOUT_SECONDS = 20.0
-LISTENING_START_PROMPT = "Press Ctrl+Alt+M to start speaking..."
 LISTENING_RECORDING_PROMPT = "Listening... press Ctrl+Alt+M again to stop."
 LISTENING_CONFIRM_PROMPT = "Press Ctrl+Alt+M when you are done..."
 LISTENING_CONFIRM_SPOKEN = {
@@ -167,3 +166,9 @@ LOGGING_FILE_BACKUP_COUNT = 3
 LOGGING_LEVEL = "INFO"
 LOGGING_NOISY_LOGGERS = ("httpx", "httpx2", "httpcore")
 LOGGING_NOISY_LEVEL = "WARNING"
+
+
+# --- Task input ---
+
+TASK_INPUT_POLL_SECONDS = 0.1
+TASK_INPUT_PROMPT = "Type a task and press Enter, or press Ctrl+Alt+M to speak."
