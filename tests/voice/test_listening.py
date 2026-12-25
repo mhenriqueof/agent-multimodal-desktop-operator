@@ -1,10 +1,10 @@
 """Tests for listening, with the hotkey, microphone and Whisper mocked."""
 
-from unittest.mock import call, patch
+from unittest.mock import patch
 
 import pytest
 
-from agent.voice.listening import listen, wait_for_confirmation
+from agent.voice.listening import record_task, start_requested, wait_for_confirmation
 
 
 @pytest.fixture(autouse=True)
@@ -31,63 +31,26 @@ def transcribe():
         yield fake
 
 
-def test_listen_returns_the_transcribed_text():
-    """The caller must get back what the user said, as text."""
-    assert listen() == "open the resume folder"
-
-
-def test_listen_starts_the_hotkey_listener(hotkey):
+def test_start_requested_starts_the_listener_and_uses_the_press(hotkey):
     """Without starting it, the hotkey would never be registered."""
-    listen()
+    hotkey.consume_press.return_value = True
 
+    assert start_requested() is True
     hotkey.start.assert_called_once_with()
 
 
-def test_listen_records_until_the_second_press(hotkey, record):
-    """The same hotkey that starts the recording must be what stops it."""
-    listen()
-
+def test_record_task_records_until_the_next_press(hotkey, record, transcribe):
+    """The same hotkey stops the recording, and Whisper needs a WAV file."""
+    assert record_task() == "open the resume folder"
     record.assert_called_once_with(hotkey.wait_for_press)
+    assert transcribe.call_args.args[0].startswith(b"RIFF")
 
 
-def test_listen_waits_forever_for_the_first_press_by_default(hotkey):
-    """A task can be started at any time, so there is no limit to the wait."""
-    listen()
-
-    assert hotkey.wait_for_press.call_args_list[0] == call(None)
-
-
-def test_listen_passes_the_timeout_to_the_first_press(hotkey):
-    """A request for help must not wait for the user forever."""
-    listen(timeout_seconds=5.0)
-
-    assert hotkey.wait_for_press.call_args_list[0] == call(5.0)
-
-
-def test_listen_gives_up_without_recording_when_the_first_press_times_out(
-    hotkey, record, transcribe
-):
-    """No press means no microphone and no request."""
-    hotkey.wait_for_press.return_value = False
-
-    assert listen(timeout_seconds=5.0) == ""
-    record.assert_not_called()
-    transcribe.assert_not_called()
-
-
-def test_listen_sends_the_recording_to_whisper_as_wav(transcribe):
-    """Whisper needs a WAV file, not raw audio."""
-    listen()
-
-    sent = transcribe.call_args.args[0]
-    assert sent.startswith(b"RIFF")
-
-
-def test_listen_makes_no_request_for_an_empty_recording(record, transcribe):
+def test_record_task_makes_no_request_for_an_empty_recording(record, transcribe):
     """An empty WAV still has a header, so only the raw audio can tell."""
     record.return_value = b""
 
-    assert listen() == ""
+    assert record_task() == ""
     transcribe.assert_not_called()
 
 
