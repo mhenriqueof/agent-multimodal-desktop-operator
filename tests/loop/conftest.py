@@ -16,3 +16,10 @@ def silent_narrator():
 def silent_announcement(monkeypatch):
     """Keeps run_loop tests from calling the model or speaking."""
     monkeypatch.setattr("agent.loop.loop_graph._announce", Mock())
+
+
+@pytest.fixture(autouse=True)
+def stop_key():
+    """Keeps the loop tests from registering a real hotkey."""
+    with patch("agent.loop.loop_graph.stop_requested", return_value=False) as fake:
+        yield fake

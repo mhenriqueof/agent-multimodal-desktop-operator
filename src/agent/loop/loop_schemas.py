@@ -26,6 +26,7 @@ class LoopStatus(str, Enum):
     RUNNING = "running"
     DONE = "done"
     FAILED = "failed"
+    STOPPED = "stopped"
 
 
 class LoopState(BaseModel):

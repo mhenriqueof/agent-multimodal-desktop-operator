@@ -74,6 +74,10 @@ def run_task(task: str) -> None:
         logger.error("The task failed: %s", error)
         return
 
+    if state.status == LoopStatus.STOPPED:
+        logger.info("Task stopped.")
+        return
+
     if state.status != LoopStatus.DONE:
         logger.error("The task failed: %s", state.error)
         return
