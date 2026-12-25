@@ -92,7 +92,21 @@ class HotkeyListener:
             True if the hotkey was pressed, False if the time ran out.
         """
         self._pressed.clear()
-        return self._pressed.wait(timeout_seconds)
+        pressed = self._pressed.wait(timeout_seconds)
+        self._pressed.clear()
+        return pressed
+
+    def consume_press(self) -> bool:
+        """
+        Checks, without waiting, whether the hotkey was pressed.
+
+        Returns:
+            True once for each press not used yet, False otherwise.
+        """
+        if not self._pressed.is_set():
+            return False
+        self._pressed.clear()
+        return True
 
     def stop(self) -> None:
         """Unregisters the hotkey and ends the background thread."""

@@ -43,7 +43,35 @@ def listen(timeout_seconds: float | None = None) -> str:
     print(LISTENING_START_PROMPT, flush=True)
     if not _hotkey.wait_for_press(timeout_seconds):
         return ""
+    return record_task()
 
+
+def start_requested() -> bool:
+    """
+    Checks, without waiting, whether the user asked to speak.
+
+    Returns:
+        True if the hotkey was pressed since the last check.
+
+    Raises:
+        HotkeyError: If the hotkey cannot be registered.
+    """
+    _hotkey.start()
+    return _hotkey.consume_press()
+
+
+def record_task() -> str:
+    """
+    Records until the hotkey is pressed again, and transcribes it.
+
+    Returns:
+        The recognized text, or empty if nothing was captured.
+
+    Raises:
+        RecordingError: If the microphone cannot be recorded.
+        TranscriptionError: If the speech cannot be converted into text.
+        ValueError: If the GROQ_API_KEY environment variable is not set.
+    """
     print(LISTENING_RECORDING_PROMPT, flush=True)
     pcm = record_until(_hotkey.wait_for_press)
     if not pcm:
