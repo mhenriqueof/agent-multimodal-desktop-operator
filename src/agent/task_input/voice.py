@@ -3,6 +3,7 @@
 import logging
 from collections.abc import Callable
 
+from agent.voice.hotkey import HotkeyError
 from agent.voice.listening import record_task, start_requested
 from agent.voice.recording import RecordingError
 from agent.voice.transcription import TranscriptionError
@@ -28,6 +29,7 @@ class VoiceTaskSource:
         """
         self._was_requested = was_requested
         self._record = record
+        self._available = True
 
     def poll(self) -> str | None:
         """
@@ -37,12 +39,17 @@ class VoiceTaskSource:
 
         Returns:
             The spoken task, or None if there is none or it failed.
-
-        Raises:
-            HotkeyError: If the hotkey cannot be registered.
         """
-        if not self._was_requested():
+        if not self._available:
             return None
+        try:
+            if not self._was_requested():
+                return None
+        except HotkeyError as error:
+            logger.warning("Voice input is off: %s", error)
+            self._available = False
+            return None
+
         try:
             task = self._record().strip()
         except (RecordingError, TranscriptionError) as error:
