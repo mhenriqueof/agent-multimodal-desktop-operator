@@ -95,7 +95,14 @@ LOOP_CLOSE_WORDS = frozenset(
         "sair", "saia",
     }
 )  # fmt: skip
-
+LOOP_RISKY_WORDS = frozenset(
+    {
+        "buy", "purchase", "pay", "checkout", "delete", "remove", "uninstall",
+        "send", "submit",
+        "comprar", "compre", "pagar", "pague", "finalizar", "excluir", "exclua",
+        "apagar", "apague", "remover", "remova", "desinstalar", "enviar", "envie",
+    }
+)  # fmt: skip
 
 # --- Long-term memory ---
 
@@ -155,6 +162,12 @@ LISTENING_CONFIRM_SPOKEN = {
     "en": "When you are done, press Control Alt M.",
 }
 USER_WAIT_TIMEOUT_SECONDS = 300.0
+LISTENING_APPROVE_PROMPT = "Press Ctrl+Alt+M to approve, or wait to cancel..."
+LISTENING_APPROVE_SPOKEN = {
+    "pt": "Pressione Control Alt M para aprovar.",
+    "en": "Press Control Alt M to approve.",
+}
+APPROVAL_TIMEOUT_SECONDS = 30.0
 
 
 # --- Logging ---

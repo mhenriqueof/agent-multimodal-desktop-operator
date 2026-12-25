@@ -23,6 +23,7 @@ from agent.hands import actions_graph
 from agent.hands.actions_graph import ActionError
 from agent.hands.actions_schemas import ActionResult, ActionState
 from agent.loop.loop_schemas import LoopState, LoopStatus
+from agent.loop.safety import is_risky
 from agent.memory.memory_store import MemoryStoreError, load_facts, save_facts
 from agent.planning_schemas import ActionStep, DecisionType, NextAction, StepType
 from agent.screen import (
@@ -32,7 +33,10 @@ from agent.screen import (
     wait_until_stable,
 )
 from agent.settings import (
+    APPROVAL_TIMEOUT_SECONDS,
     EYES_SCREEN_DESCRIPTION_QUESTION,
+    LISTENING_APPROVE_PROMPT,
+    LISTENING_APPROVE_SPOKEN,
     LISTENING_CONFIRM_SPOKEN,
     LOOP_CAPTCHA_KEYWORDS,
     LOOP_CLOSE_WORDS,
@@ -47,6 +51,7 @@ from agent.settings import (
     USER_WAIT_TIMEOUT_SECONDS,
 )
 from agent.text_utils import extract_words
+from agent.voice.hotkey import HotkeyError
 from agent.voice.language import Language, detect_language
 from agent.voice.listening import wait_for_confirmation
 from agent.voice.narration import narrator
@@ -590,9 +595,10 @@ def build_graph():
 
     Each iteration observes the screen, asks the Eyes to describe it,
     and asks the Brain for the next action. The decision is routed to
-    the act and verify nodes (input), the read node, the ask node (help from
-    the user), or the finish node. Every branch ends in the progress node,
-    which counts failed attempts. The run ends when it is DONE or FAILED.
+    the act and verify nodes (input), the confirm node (approval of a
+    risky action), the read node, the ask node (help from the user), or
+    the finish node. Every branch ends in the progress node, which
+    counts failed attempts. The run ends when it is DONE or FAILED.
 
     Returns:
         A compiled LangGraph graph ready to be invoked with a LoopState
@@ -609,9 +615,11 @@ def build_graph():
     graph.add_node("finish_step", finish_step)
     graph.add_node("record_progress", record_progress)
     graph.add_node("ask_user_step", ask_user_step)
+    graph.add_node("confirm_step", confirm_step)
 
     decision_routes = {
         "act": "act_on_step",
+        "confirm": "confirm_step",
         "read": "read_screen_step",
         "finish": "finish_step",
         "progress": "record_progress",
@@ -622,6 +630,11 @@ def build_graph():
     graph.add_edge("observe_screen", "describe_screen_step")
     graph.add_edge("describe_screen_step", "decide_step")
     graph.add_conditional_edges("decide_step", route_decision, decision_routes)  # type: ignore
+    graph.add_conditional_edges(
+        "confirm_step",
+        route_after_confirmation,
+        {"act": "act_on_step", "progress": "record_progress"},
+    )
     graph.add_edge("act_on_step", "verify_step")
     graph.add_edge("verify_step", "record_progress")
     graph.add_edge("read_screen_step", "record_progress")
@@ -777,6 +790,59 @@ def ask_user_step(state: LoopState) -> LoopState:
     return state.model_copy(update={"history": [*state.history, record], "error": None})
 
 
+def confirm_step(state: LoopState) -> LoopState:
+    """
+    Node: asks the user to approve a risky action before it is done.
+
+    Anything other than an approval in time stops the run.
+
+    Args:
+        state: The current loop state, holding a risky decision.
+
+    Returns:
+        The state as it was if approved. Otherwise the status is FAILED.
+
+    Raises:
+        LoopError: If there is no decision to approve.
+    """
+    action = state.next_action
+    if action is None:
+        raise LoopError("The confirm node needs a decision.")
+
+    narrator.wait_until_quiet()
+    request = action.description.rstrip(". ")
+    say(f"{request}. {LISTENING_APPROVE_SPOKEN[state.language.value]}", state.language)
+    try:
+        approved = wait_for_confirmation(
+            APPROVAL_TIMEOUT_SECONDS, LISTENING_APPROVE_PROMPT
+        )
+    except HotkeyError as error:
+        logger.warning("Approval is unavailable: %s", error)
+        approved = False
+
+    if approved:
+        return state
+    return state.model_copy(
+        update={
+            "status": LoopStatus.FAILED,
+            "error": "The user did not approve the action.",
+        }
+    )
+
+
+def route_after_confirmation(state: LoopState) -> str:
+    """
+    Router: acts only if the run was not stopped by the confirmation.
+
+    Args:
+        state: The current loop state, after the confirm node.
+
+    Returns:
+        "act" if the action was approved, "progress" otherwise.
+    """
+    return "act" if state.status == LoopStatus.RUNNING else "progress"
+
+
 def _one_line(text: str) -> str:
     """
     Collapses all whitespace, including line breaks, into single spaces.
@@ -906,7 +972,7 @@ def route_decision(state: LoopState) -> str:
         return "ask"
     if action.decision == DecisionType.READ_SCREEN:
         return "read"
-    return "act"
+    return "confirm" if is_risky(action) else "act"
 
 
 def remember_run(state: LoopState) -> None:
