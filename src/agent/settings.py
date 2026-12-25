@@ -162,6 +162,12 @@ LISTENING_CONFIRM_SPOKEN = {
     "en": "When you are done, press Control Alt M.",
 }
 USER_WAIT_TIMEOUT_SECONDS = 300.0
+LISTENING_APPROVE_PROMPT = "Press Ctrl+Alt+M to approve, or wait to cancel..."
+LISTENING_APPROVE_SPOKEN = {
+    "pt": "Pressione Control Alt M para aprovar.",
+    "en": "Press Control Alt M to approve.",
+}
+APPROVAL_TIMEOUT_SECONDS = 30.0
 
 
 # --- Logging ---

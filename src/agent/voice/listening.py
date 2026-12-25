@@ -49,7 +49,9 @@ def record_task() -> str:
     return transcribe_wav(pcm_to_wav(pcm))
 
 
-def wait_for_confirmation(timeout_seconds: float | None = None) -> bool:
+def wait_for_confirmation(
+    timeout_seconds: float | None = None, prompt: str = LISTENING_CONFIRM_PROMPT
+) -> bool:
     """
     Waits for the user to press the hotkey once, as a "done" signal.
 
@@ -60,6 +62,7 @@ def wait_for_confirmation(timeout_seconds: float | None = None) -> bool:
 
     Args:
         timeout_seconds: How long to wait. None waits forever.
+        prompt: What to print while waiting.
 
     Returns:
         True if the user pressed the hotkey, False if the time ran out.
@@ -68,5 +71,5 @@ def wait_for_confirmation(timeout_seconds: float | None = None) -> bool:
         HotkeyError: If the hotkey cannot be registered.
     """
     _hotkey.start()
-    print(LISTENING_CONFIRM_PROMPT, flush=True)
+    print(prompt, flush=True)
     return _hotkey.wait_for_press(timeout_seconds)
