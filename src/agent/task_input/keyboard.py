@@ -45,6 +45,11 @@ class KeyboardTaskSource:
             return None
         return line.strip() or None
 
+    def clear(self) -> None:
+        """Discards the lines typed and not yet read."""
+        while not self._lines.empty():
+            self._lines.get_nowait()
+
     def _run(self) -> None:
         """Worker loop: queues each typed line until the input ends."""
         while True:

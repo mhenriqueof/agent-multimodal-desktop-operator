@@ -14,3 +14,7 @@ class TaskSource(Protocol):
             The task, or None if there is none yet.
         """
         ...
+
+    def clear(self) -> None:
+        """Discards any input received before now."""
+        ...

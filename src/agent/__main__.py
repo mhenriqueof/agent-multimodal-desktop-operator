@@ -37,6 +37,8 @@ def get_task(sources: Sequence[TaskSource]) -> str:
     Raises:
         ValueError: If the GROQ_API_KEY environment variable is not set.
     """
+    for source in sources:
+        source.clear()
     print(TASK_INPUT_PROMPT, flush=True)
     task = wait_for_task(sources)
     logger.info("Task: %s", task)
