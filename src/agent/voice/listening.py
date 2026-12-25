@@ -9,7 +9,7 @@ from agent.settings import (
     LISTENING_CONFIRM_PROMPT,
     LISTENING_RECORDING_PROMPT,
 )
-from agent.voice.hotkey import HotkeyListener
+from agent.voice.hotkey import HotkeyError, HotkeyListener
 from agent.voice.recording import pcm_to_wav, record_until
 from agent.voice.transcription import transcribe_wav
 
@@ -28,6 +28,20 @@ def start_requested() -> bool:
     """
     _hotkey.start()
     return _hotkey.consume_press()
+
+
+def stop_requested() -> bool:
+    """
+    Checks, without waiting, whether the user asked to stop the task.
+
+    Returns:
+        True if the hotkey was pressed since the last check. False if it
+        was not, or if the hotkey is unavailable.
+    """
+    try:
+        return start_requested()
+    except HotkeyError:
+        return False
 
 
 def record_task() -> str:

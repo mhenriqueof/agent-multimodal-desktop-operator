@@ -53,7 +53,7 @@ from agent.settings import (
 from agent.text_utils import extract_words
 from agent.voice.hotkey import HotkeyError
 from agent.voice.language import Language, detect_language
-from agent.voice.listening import wait_for_confirmation
+from agent.voice.listening import stop_requested, wait_for_confirmation
 from agent.voice.narration import narrator
 from agent.voice.speech import say
 
@@ -188,6 +188,21 @@ def _build_action_state(state: LoopState, step: ActionStep) -> ActionState:
     if step.step_type == StepType.TYPE_TEXT:
         return ActionState(step=step, replace_existing=state.retries > 0)
     return ActionState(step=step)
+
+
+def _stopped(state: LoopState) -> LoopState:
+    """
+    Marks the run as stopped by the user.
+
+    Args:
+        state: The current loop state.
+
+    Returns:
+        The state with status STOPPED and the reason in `error`.
+    """
+    return state.model_copy(
+        update={"status": LoopStatus.STOPPED, "error": "Stopped by the user."}
+    )
 
 
 def observe_screen(state: LoopState) -> LoopState:
@@ -405,6 +420,9 @@ def decide_step(state: LoopState) -> LoopState:
     Raises:
         LoopError: If there is no screen description to decide from.
     """
+    if stop_requested():
+        return _stopped(state).model_copy(update={"next_action": None})
+
     if state.error is not None and state.error.startswith("describe failed"):
         return state.model_copy(update={"next_action": None})
     if state.screen_description is None:
@@ -491,6 +509,8 @@ def act_on_step(state: LoopState) -> LoopState:
 
     try:
         action_state = _build_action_state(state, step)
+        if stop_requested():
+            return _stopped(state)
         output = actions_graph.build_graph().invoke(action_state)
     except (ActionError, VisionError, ElementNotFoundError) as error:
         message = f"{step.step_type.value} failed: {error}"
@@ -771,6 +791,9 @@ def ask_user_step(state: LoopState) -> LoopState:
     if action is None or action.decision != DecisionType.ASK_USER:
         raise LoopError("The ask_user node needs an ask_user decision.")
 
+    if stop_requested():
+        return _stopped(state)
+
     narrator.wait_until_quiet()
     request = action.description.rstrip(". ")
     instruction = LISTENING_CONFIRM_SPOKEN[state.language.value]
@@ -808,6 +831,9 @@ def confirm_step(state: LoopState) -> LoopState:
     action = state.next_action
     if action is None:
         raise LoopError("The confirm node needs a decision.")
+
+    if stop_requested():
+        return _stopped(state)
 
     narrator.wait_until_quiet()
     request = action.description.rstrip(". ")
@@ -883,7 +909,9 @@ def _format_iteration_log(state: LoopState) -> str:
     if len(description) > LOOP_LOG_DESCRIPTION_CHARS:
         description = description[:LOOP_LOG_DESCRIPTION_CHARS].rstrip() + "..."
 
-    if state.error is None:
+    if state.status == LoopStatus.STOPPED:
+        result = "stopped by the user"
+    elif state.error is None:
         result = "ok"
     else:
         attempt = min(state.retries + 1, LOOP_MAX_STEP_RETRIES)
@@ -923,6 +951,9 @@ def record_progress(state: LoopState) -> LoopState:
         The updated state. A good iteration resets `retries`. A failed
         one increases it, and may mark the run FAILED.
     """
+    if state.status == LoopStatus.RUNNING and stop_requested():
+        state = _stopped(state)
+
     logger.info(_format_iteration_log(state))
 
     if state.status != LoopStatus.RUNNING:
@@ -1048,6 +1079,10 @@ def run_loop(task: str) -> LoopState:
         ScreenCaptureError: If old screenshots cannot be deleted.
     """
     clear_screenshots()
+
+    stop_requested()  # discards a press made before this run
+    logger.info("Press Ctrl+Alt+M to stop the task.")
+
     initial_state = LoopState(task=task, language=detect_language(task))
     _announce(initial_state.task, initial_state.language)
     output = build_graph().invoke(
