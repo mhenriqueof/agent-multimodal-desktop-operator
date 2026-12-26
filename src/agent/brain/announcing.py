@@ -13,6 +13,7 @@ from langchain_groq import ChatGroq
 from pydantic import SecretStr
 
 from agent.settings import BRAIN_MODEL
+from agent.voice.language import Language
 
 load_dotenv()
 
@@ -22,7 +23,7 @@ _SYSTEM_PROMPT = (
     "with ONE short, warm sentence, in the first person, saying what "
     "you are going to do for them.\n\n"
     "Rules:\n"
-    "- Write in the language of the task.\n"
+    "- Names of people, games or places do not change the language.\n"
     "- State only your intention. You have not seen the screen yet, so "
     "never mention steps, clicks, places or results.\n"
     "- Use plain text with no markdown, because it will be spoken aloud."
@@ -33,12 +34,13 @@ class AnnouncementError(Exception):
     """Raised when the announcement cannot be written."""
 
 
-def compose_announcement(task: str) -> str:
+def compose_announcement(task: str, language: Language = Language.ENGLISH) -> str:
     """
     Writes the sentence that says what the agent is about to do.
 
     Args:
         task: The raw text task received from the user.
+        language: The language to write the sentence in.
 
     Returns:
         One short plain-text sentence, without surrounding whitespace.
@@ -57,8 +59,9 @@ def compose_announcement(task: str) -> str:
         temperature=0,
         reasoning_effort="low",
     )
+    system_prompt = f"{_SYSTEM_PROMPT}\n- Write in {language.name.title()}."
     try:
-        response = llm.invoke([("system", _SYSTEM_PROMPT), ("human", task)])
+        response = llm.invoke([("system", system_prompt), ("human", task)])
     except APIError as error:
         raise AnnouncementError(f"The announcement failed: {error}") from error
 

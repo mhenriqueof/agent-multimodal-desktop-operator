@@ -1,11 +1,12 @@
 """Tests for the opening announcement."""
 
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 from groq import APIError
 
 from agent.brain import announcing
+from agent.voice.language import Language
 
 
 def _fake_llm(monkeypatch, **invoke) -> None:
@@ -37,3 +38,16 @@ def test_compose_announcement_reports_failures(monkeypatch, invoke):
 
     with pytest.raises(announcing.AnnouncementError):
         announcing.compose_announcement("open it")
+
+
+def test_prompt_names_the_detected_language() -> None:
+    """A foreign name in the task must not change the spoken language."""
+    with (
+        patch.dict("os.environ", {"GROQ_API_KEY": "test-key"}),
+        patch("agent.brain.announcing.ChatGroq") as chat,
+    ):
+        chat.return_value.invoke.return_value.content = "Opening it."
+        announcing.compose_announcement("Load the save Henrique", Language.ENGLISH)
+
+    messages = chat.return_value.invoke.call_args.args[0]
+    assert "Write in English." in messages[0][1]
