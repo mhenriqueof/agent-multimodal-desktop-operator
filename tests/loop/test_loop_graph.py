@@ -616,7 +616,10 @@ def test_finish_step_says_the_answer_and_ends_the_run(mock_compose, mock_say):
     new_state = finish_step(state)
 
     mock_compose.assert_called_once_with(
-        "Find the cheapest GTX 1060", ["MSI card, $79.97"], []
+        "Find the cheapest GTX 1060",
+        ["MSI card, $79.97"],
+        [],
+        final_screen=state.screen_description,
     )
     mock_say.assert_called_once_with("It costs $79.97.", Language.ENGLISH)
     assert new_state.answer == "It costs $79.97."

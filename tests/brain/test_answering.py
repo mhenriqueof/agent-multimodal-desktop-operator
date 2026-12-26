@@ -116,3 +116,13 @@ def test_get_llm_uses_the_brain_model_without_randomness(mock_chat, monkeypatch)
     assert kwargs["temperature"] == 0
     assert isinstance(kwargs["api_key"], SecretStr)
     assert kwargs["api_key"].get_secret_value() == "test-key"
+
+
+def test_final_screen_reaches_the_model() -> None:
+    """Without it, a successful action can be reported as unconfirmed."""
+    with patch("agent.brain.answering._get_llm") as get_llm:
+        get_llm.return_value.invoke.return_value.content = "Done."
+        compose_answer_text("open a game", [], [], final_screen="Inside a tent")
+
+    messages = get_llm.return_value.invoke.call_args.args[0]
+    assert "Inside a tent" in messages[1][1]

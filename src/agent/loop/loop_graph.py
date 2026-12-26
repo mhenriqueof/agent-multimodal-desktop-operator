@@ -287,7 +287,11 @@ def _with_repeat_warning(state: LoopState) -> str | None:
     repeated = [
         key
         for key, count in state.decision_counts.items()
-        if count >= LOOP_REPEAT_WARNING_COUNT and key not in scroll_keys
+        if (
+            count >= LOOP_REPEAT_WARNING_COUNT
+            and key not in scroll_keys
+            and not key.startswith(f"{DecisionType.WAIT.value}:")
+        )
     ]
     if not repeated:
         return state.error
@@ -466,7 +470,7 @@ def decide_step(state: LoopState) -> LoopState:
     count = state.decision_counts.get(key, 0) + 1
     counts = {**state.decision_counts, key: count}
 
-    exempt = action.decision == DecisionType.ASK_USER or (
+    exempt = action.decision in (DecisionType.ASK_USER, DecisionType.WAIT) or (
         action.decision == DecisionType.PRESS_KEY
         and action.target.strip().lower() in LOOP_REPEAT_EXEMPT_KEYS
     )
@@ -748,6 +752,7 @@ def finish_step(state: LoopState) -> LoopState:
             state.task,
             state.observations,
             [record.summary for record in state.history],
+            final_screen=state.screen_description,
         )
     except AnswerError as error:
         return state.model_copy(update={"error": f"finish failed: {error}"})
