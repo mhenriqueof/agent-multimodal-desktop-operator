@@ -24,7 +24,11 @@ from agent.hands.actions_graph import (
 )
 from agent.hands.actions_schemas import ActionState
 from agent.planning_schemas import ActionStep, StepType
-from agent.settings import ACTIONS_MOVE_DURATION_SECONDS, ACTIONS_PAUSE_SECONDS
+from agent.settings import (
+    ACTIONS_MOVE_DURATION_SECONDS,
+    ACTIONS_PAUSE_SECONDS,
+    ACTIONS_WAIT_SECONDS,
+)
 
 
 def _click_state(x: int | None = 842, y: int | None = 402) -> ActionState:
@@ -490,3 +494,15 @@ def test_search_in_field_requires_coordinates(mock_click, mock_paste, mock_press
     mock_click.assert_not_called()
     mock_paste.assert_not_called()
     mock_press.assert_not_called()
+
+
+def test_wait_pauses_for_the_configured_time() -> None:
+    """The pause length must come from the settings, not from the Brain."""
+    step = ActionStep(step_type=StepType.WAIT, description="Waiting", target="600")
+
+    with patch("agent.hands.actions_graph.time.sleep") as sleep:
+        state = perform_action(ActionState(step=step))
+
+    sleep.assert_called_once_with(ACTIONS_WAIT_SECONDS)
+    assert state.result is not None
+    assert state.result.step_type == StepType.WAIT

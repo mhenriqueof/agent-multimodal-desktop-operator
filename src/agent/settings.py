@@ -56,6 +56,7 @@ ACTIONS_ALLOWED_SHORTCUTS = {
     "close_tab": ("ctrl", "w"),
     "back": ("alt", "left"),
 }
+ACTIONS_WAIT_SECONDS = 8.0
 
 
 # --- Screen capture and comparison ---

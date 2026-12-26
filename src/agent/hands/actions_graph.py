@@ -20,6 +20,7 @@ from agent.settings import (
     ACTIONS_MOVE_DURATION_SECONDS,
     ACTIONS_PASTE_SETTLE_SECONDS,
     ACTIONS_PAUSE_SECONDS,
+    ACTIONS_WAIT_SECONDS,
 )
 
 
@@ -335,6 +336,26 @@ def _open_file_explorer(state: ActionState) -> ActionResult:
     )
 
 
+def _wait(state: ActionState) -> ActionResult:
+    """
+    Pauses so that a loading screen or a slow program can finish.
+
+    The duration is fixed in the settings, so the Brain cannot choose
+    an arbitrarily long pause.
+
+    Args:
+        state: The action state. It needs no target or coordinates.
+
+    Returns:
+        A record of the pause.
+    """
+    time.sleep(ACTIONS_WAIT_SECONDS)
+    return ActionResult(
+        step_type=StepType.WAIT,
+        summary=f"Waited {ACTIONS_WAIT_SECONDS:.0f} seconds.",
+    )
+
+
 def perform_action(state: ActionState) -> ActionState:
     """
     Node: performs the plan step in State on the desktop.
@@ -369,6 +390,8 @@ def perform_action(state: ActionState) -> ActionState:
         result = _open_start_menu(state)
     elif step_type == StepType.OPEN_FILE_EXPLORER:
         result = _open_file_explorer(state)
+    elif step_type == StepType.WAIT:
+        result = _wait(state)
     else:
         raise ActionError(f"Step type '{step_type.value}' is not supported yet.")
 
