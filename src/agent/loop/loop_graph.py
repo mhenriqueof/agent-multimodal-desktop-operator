@@ -1060,7 +1060,7 @@ def _announce(task: str, language: Language) -> None:
         language: The language of the task.
     """
     try:
-        announcement = compose_announcement(task)
+        announcement = compose_announcement(task, language)
     except AnnouncementError as error:
         logger.warning("%s", error)
         return
