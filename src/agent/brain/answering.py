@@ -35,9 +35,10 @@ _SYSTEM_PROMPT = (
     "confirmation of what the agent did, based on the actions, in one "
     "sentence. In that case NEVER repeat or list what was read from "
     "the screen, even if it is long, because it was only used to "
-    "navigate. Do not say that you could not find information. Claim "
-    "only that the agent did the actions, never what the screen shows "
-    "unless it was read for the task.\n"
+    "navigate. Do not say that you could not find information. Use "
+    "the final screen to judge whether the action worked: if it shows "
+    "the expected result, confirm it, and if it clearly shows "
+    "otherwise, say so.\n"
     "- LANGUAGE: write the answer in the language of the task, even if "
     "the information is in another language. A task in Portuguese gets "
     "an answer in Portuguese.\n"
@@ -86,7 +87,12 @@ def _get_llm() -> ChatGroq:
     return ChatGroq(model=BRAIN_MODEL, api_key=SecretStr(api_key), temperature=0)  # type: ignore
 
 
-def compose_answer_text(task: str, observations: list[str], actions: list[str]) -> str:
+def compose_answer_text(
+    task: str,
+    observations: list[str],
+    actions: list[str],
+    final_screen: str | None = None,
+) -> str:
     """
     Writes the final answer to a task from what was read and what was done.
 
@@ -95,6 +101,8 @@ def compose_answer_text(task: str, observations: list[str], actions: list[str]) 
         observations: The texts the Eyes read during the run, in order.
         actions: Short lines describing the actions that succeeded, in
             order.
+        final_screen: Description of the screen when the run finished,
+            used to judge whether the actions worked.
 
     Returns:
         A short plain-text answer, without surrounding whitespace.
@@ -122,6 +130,8 @@ def compose_answer_text(task: str, observations: list[str], actions: list[str]) 
         f"What the agent did:\n{done}\n\n"
         f"What was read from the screen:\n{readings}"
     )
+    if final_screen:
+        human_message += f"\n\nFinal screen:\n{final_screen}"
     try:
         response = _get_llm().invoke(
             [("system", _SYSTEM_PROMPT), ("human", human_message)]
