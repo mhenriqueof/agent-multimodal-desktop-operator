@@ -1,10 +1,12 @@
 """Tests for the agent's entry point."""
 
-from unittest.mock import Mock
+import logging
+from unittest.mock import Mock, patch
 
 import pytest
 
 from agent import __main__ as app
+from agent.loop.loop_schemas import LoopState, LoopStatus
 from agent.screen import ScreenCaptureError
 
 
@@ -34,3 +36,17 @@ def test_run_task_survives_an_expected_failure(monkeypatch):
     monkeypatch.setattr(app, "run_loop", Mock(side_effect=error))
 
     app.run_task("task")
+
+
+def test_run_task_logs_the_run_metrics(caplog: pytest.LogCaptureFixture) -> None:
+    """The benchmark reads iterations and time from this line."""
+    state = LoopState(task="open a game", status=LoopStatus.DONE, iteration=3)
+
+    with (
+        caplog.at_level(logging.INFO),
+        patch("agent.__main__.run_loop", return_value=state),
+        patch("agent.__main__.time.monotonic", side_effect=[10.0, 25.0]),
+    ):
+        app.run_task("open a game")
+
+    assert "status=done iterations=3 seconds=15" in caplog.text
