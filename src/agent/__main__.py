@@ -6,6 +6,7 @@ Usage:
 """
 
 import logging
+import time
 from collections.abc import Sequence
 
 from langgraph.errors import GraphRecursionError
@@ -68,11 +69,19 @@ def run_task(task: str) -> None:
     Args:
         task: The task to run.
     """
+    started = time.monotonic()
     try:
         state = run_loop(task)
     except (ScreenCaptureError, GraphRecursionError) as error:
         logger.error("The task failed: %s", error)
         return
+
+    logger.info(
+        "Run finished: status=%s iterations=%d seconds=%.0f",
+        state.status.value,
+        state.iteration,
+        time.monotonic() - started,
+    )
 
     if state.status == LoopStatus.STOPPED:
         logger.info("Task stopped.")
