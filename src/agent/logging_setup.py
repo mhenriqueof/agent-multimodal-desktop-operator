@@ -25,8 +25,43 @@ CONSOLE_HANDLER_NAME = "agent-console"
 FILE_HANDLER_NAME = "agent-file"
 _CONSOLE_FORMAT = "%(message)s"
 _FILE_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+_CONSOLE_HIDDEN_PREFIXES = ("  screen:", "  why:", "  read:", "  result: ok")
+_CONSOLE_HIDDEN_LOGGERS = ("groq", "openai")
 
 logger = logging.getLogger(__name__)
+
+
+class ConsoleFormatter(logging.Formatter):
+    """Hides the details of each iteration, which stay in the log file."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        """
+        Formats a record without its detail lines.
+
+        Args:
+            record: The record to format.
+
+        Returns:
+            The message without the lines meant only for the file.
+        """
+        lines = super().format(record).split("\n")
+        return "\n".join(
+            line for line in lines if not line.startswith(_CONSOLE_HIDDEN_PREFIXES)
+        )
+
+
+def _is_for_console(record: logging.LogRecord) -> bool:
+    """
+    Keeps the routine messages of the API libraries off the console.
+
+    Args:
+        record: The record about to be shown.
+
+    Returns:
+        False for library messages below WARNING, True otherwise.
+    """
+    is_library = record.name.startswith(_CONSOLE_HIDDEN_LOGGERS)
+    return not is_library or record.levelno >= logging.WARNING
 
 
 def _remove_own_handlers(root: logging.Logger) -> None:
@@ -59,7 +94,8 @@ def setup_logging(log_directory: str | Path = LOGGING_DIRECTORY) -> None:
 
     console = logging.StreamHandler()
     console.set_name(CONSOLE_HANDLER_NAME)
-    console.setFormatter(logging.Formatter(_CONSOLE_FORMAT))
+    console.setFormatter(ConsoleFormatter(_CONSOLE_FORMAT))
+    console.addFilter(_is_for_console)
     root.addHandler(console)
 
     try:
