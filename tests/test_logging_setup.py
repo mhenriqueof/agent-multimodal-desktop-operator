@@ -8,6 +8,7 @@ import pytest
 from agent.logging_setup import (
     CONSOLE_HANDLER_NAME,
     FILE_HANDLER_NAME,
+    ConsoleFormatter,
     setup_logging,
 )
 from agent.settings import LOGGING_FILE_NAME, LOGGING_NOISY_LOGGERS
@@ -104,3 +105,13 @@ def test_setup_logging_falls_back_to_the_console_without_a_file(
 
     assert _own_handler_names() == [CONSOLE_HANDLER_NAME]
     assert "denied" in capsys.readouterr().err
+
+
+def test_console_hides_details_but_keeps_failures() -> None:
+    """The terminal must stay short without hiding what went wrong."""
+    message = "[iter 01] click\n  screen: a page\n  result: FAILED: no effect"
+    record = logging.LogRecord("agent", logging.INFO, "", 0, message, None, None)
+
+    shown = ConsoleFormatter("%(message)s").format(record)
+
+    assert shown == "[iter 01] click\n  result: FAILED: no effect"
