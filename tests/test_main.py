@@ -8,6 +8,14 @@ import pytest
 from agent import __main__ as app
 from agent.loop.loop_schemas import LoopState, LoopStatus
 from agent.screen import ScreenCaptureError
+from agent.voice.language import Language
+
+
+@pytest.fixture(autouse=True)
+def silent_voice():
+    """No test should reach the speech service or the speakers."""
+    with patch("agent.__main__.say") as say:
+        yield say
 
 
 @pytest.mark.parametrize(
@@ -50,3 +58,14 @@ def test_run_task_logs_the_run_metrics(caplog: pytest.LogCaptureFixture) -> None
         app.run_task("open a game")
 
     assert "status=done iterations=3 seconds=15" in caplog.text
+
+
+def test_main_says_goodbye_in_the_language_of_the_exit(silent_voice) -> None:
+    """Leaving in Portuguese should get a Portuguese farewell."""
+    with (
+        patch("agent.__main__.setup_logging"),
+        patch("agent.__main__.get_task", return_value="sair"),
+    ):
+        app.main()
+
+    silent_voice.assert_called_once_with("Se cuida!", Language.PORTUGUESE)

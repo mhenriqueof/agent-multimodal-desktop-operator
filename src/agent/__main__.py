@@ -15,12 +15,18 @@ from agent.logging_setup import setup_logging
 from agent.loop.loop_graph import run_loop
 from agent.loop.loop_schemas import LoopStatus
 from agent.screen import ScreenCaptureError
-from agent.settings import TASK_INPUT_EXIT_COMMANDS, TASK_INPUT_PROMPT
+from agent.settings import (
+    TASK_INPUT_EXIT_COMMANDS,
+    TASK_INPUT_FAREWELLS,
+    TASK_INPUT_PROMPT,
+)
 from agent.task_input.keyboard import KeyboardTaskSource
 from agent.task_input.source import TaskSource
 from agent.task_input.voice import VoiceTaskSource
 from agent.task_input.waiting import wait_for_task
 from agent.text_utils import extract_words
+from agent.voice.language import Language, detect_language
+from agent.voice.speech import say
 
 logger = logging.getLogger(__name__)
 
@@ -102,12 +108,16 @@ def main() -> int:
     """
     setup_logging()
     sources = [KeyboardTaskSource(), VoiceTaskSource()]
+    language = Language.ENGLISH
     try:
         while not is_exit_command(task := get_task(sources)):
             run_task(task)
+        language = detect_language(task)
     except KeyboardInterrupt:
         pass
-    logger.info("Take care!")
+    farewell = TASK_INPUT_FAREWELLS[language.value]
+    logger.info("Maya: %s", farewell)
+    say(farewell, language)
     return 0
 
 

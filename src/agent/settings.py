@@ -125,7 +125,7 @@ LANGUAGE_PORTUGUESE_WORDS = frozenset(
         "o", "de", "da", "para", "pelo", "pela", "na", "nas", "um", "uma",
         "que", "meu", "minha", "abra", "abrir", "pesquise", "pesquisar",
         "procure", "encontre", "qual", "quais", "quem", "quanto", "quantos",
-        "sobre", "mais", "barato", "preco", "onde", "como", "quero",
+        "sobre", "mais", "barato", "preco", "onde", "como", "quero", "sair",
     }
 )  # fmt: skip
 LANGUAGE_ENGLISH_WORDS = frozenset(
@@ -189,3 +189,4 @@ TASK_INPUT_PROMPT = (
     "Type a task and press Enter, or press Ctrl+Alt+M to speak. Say 'exit' to quit."
 )
 TASK_INPUT_EXIT_COMMANDS = frozenset({"exit", "quit", "sair"})
+TASK_INPUT_FAREWELLS = {"pt": "Se cuida!", "en": "Take care!"}
