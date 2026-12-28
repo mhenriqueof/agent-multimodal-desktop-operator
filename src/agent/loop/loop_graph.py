@@ -8,6 +8,7 @@ verifying the result and routing to the next step.
 
 import logging
 import re
+import time
 
 from langgraph.graph import END, START, StateGraph
 
@@ -48,6 +49,7 @@ from agent.settings import (
     LOOP_REPEAT_EXEMPT_KEYS,
     LOOP_REPEAT_FAIL_COUNT,
     LOOP_REPEAT_WARNING_COUNT,
+    LOOP_SETTLE_SECONDS,
     USER_WAIT_TIMEOUT_SECONDS,
 )
 from agent.text_utils import extract_words
@@ -559,7 +561,8 @@ def verify_step(state: LoopState) -> LoopState:
     Waits until the screen is stable, then compares it with the screenshot
     taken before the action. Only the step types in _VERIFIED_STEP_TYPES
     are verified. If the action already failed, or its step type is not
-    verified, the state is returned as it is.
+    verified, the state is returned as it is. Clicks also wait for the screen
+    to settle, but are never flagged.
 
     This only detects whether the screen reacted at all, not whether it
     reacted correctly. A page that never settles (constant animation) is
@@ -582,11 +585,12 @@ def verify_step(state: LoopState) -> LoopState:
         return state
 
     step = _current_step(state)
-    if step.step_type not in _VERIFIED_STEP_TYPES:
+    if step.step_type not in _VERIFIED_STEP_TYPES | {StepType.CLICK}:
         return state
     if state.screenshot_path is None:
         raise LoopError("Cannot verify a step without a 'before' screenshot.")
 
+    time.sleep(LOOP_SETTLE_SECONDS)
     after_path, _stable = wait_until_stable(f"iter_{state.iteration:02d}_after")
     change = screen_change_fraction(state.screenshot_path, after_path)
 
@@ -594,7 +598,7 @@ def verify_step(state: LoopState) -> LoopState:
         "previous_screenshot_path": state.screenshot_path,
         "screenshot_path": after_path,
     }
-    if change <= LOOP_MIN_SCREEN_CHANGE:
+    if step.step_type != StepType.CLICK and change <= LOOP_MIN_SCREEN_CHANGE:
         update["error"] = _no_effect_error(step)
     return state.model_copy(update=update)
 
