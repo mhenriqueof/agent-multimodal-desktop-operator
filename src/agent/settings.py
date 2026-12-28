@@ -104,6 +104,8 @@ LOOP_RISKY_WORDS = frozenset(
         "apagar", "apague", "remover", "remova", "desinstalar", "enviar", "envie",
     }
 )  # fmt: skip
+LOOP_SETTLE_SECONDS = 1.5
+
 
 # --- Long-term memory ---
 

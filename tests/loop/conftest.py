@@ -23,3 +23,10 @@ def stop_key():
     """Keeps the loop tests from registering a real hotkey."""
     with patch("agent.loop.loop_graph.stop_requested", return_value=False) as fake:
         yield fake
+
+
+@pytest.fixture(autouse=True)
+def settle_pause():
+    """Loop tests must not spend real time waiting for the screen."""
+    with patch("agent.loop.loop_graph.time.sleep") as sleep:
+        yield sleep

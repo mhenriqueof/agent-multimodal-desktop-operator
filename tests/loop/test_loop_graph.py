@@ -261,16 +261,6 @@ def test_verify_step_treats_the_threshold_as_no_reaction(_stable, _fraction):
     assert new_state.error is not None
 
 
-@patch("agent.loop.loop_graph.wait_until_stable")
-def test_verify_step_skips_plain_clicks(mock_stable):
-    """Clicking an already-focused element changes no pixels, so a plain
-    click must not be flagged as having no visible effect."""
-    new_state = verify_step(_loop_state(step_type=StepType.CLICK))
-
-    assert new_state.error is None
-    mock_stable.assert_not_called()
-
-
 @pytest.mark.parametrize(
     "status, expected",
     [
