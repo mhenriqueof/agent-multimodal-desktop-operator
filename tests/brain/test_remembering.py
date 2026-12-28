@@ -6,6 +6,7 @@ import pytest
 from groq import BadRequestError
 
 from agent.brain.remembering import (
+    _SYSTEM_PROMPT,
     FactList,
     RememberingError,
     reject_secrets,
@@ -126,3 +127,9 @@ def test_update_facts_drops_new_facts_about_the_agents_tools(mock_get_llm):
     result = update_facts("open resume", [], [])
 
     assert result == ["The resume folder is in Documents"]
+
+
+def test_prompt_keeps_websites_and_one_off_requests_out() -> None:
+    """Such facts once leaked into memory and could steer later tasks."""
+    assert "Never remember how a website works" in _SYSTEM_PROMPT
+    assert "What one task asked for" in _SYSTEM_PROMPT
