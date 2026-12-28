@@ -8,7 +8,7 @@ DATA_DIRECTORY = "data"
 
 # --- Brain (LLM) ---
 
-BRAIN_MODEL = "openai/gpt-oss-120b"
+BRAIN_MODEL = "openai/gpt-oss-20b"
 BRAIN_MAX_TOOL_CALL_ATTEMPTS = 2
 BRAIN_TOOL_NAME_HINT = (
     "\n\nCall the tool named NextAction exactly. The action you chose "
