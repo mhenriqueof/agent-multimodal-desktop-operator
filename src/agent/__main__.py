@@ -90,7 +90,7 @@ def run_task(task: str) -> None:
     if state.status != LoopStatus.DONE:
         logger.error("The task failed: %s", state.error)
         return
-    logger.info("Done: %s", state.answer)
+    logger.info("Maya: %s", state.answer)
 
 
 def main() -> int:
