@@ -50,6 +50,7 @@ from agent.settings import (
     LOOP_REPEAT_FAIL_COUNT,
     LOOP_REPEAT_WARNING_COUNT,
     LOOP_SETTLE_SECONDS,
+    LOOP_SORT_WORDS,
     USER_WAIT_TIMEOUT_SECONDS,
 )
 from agent.text_utils import extract_words
@@ -73,6 +74,8 @@ _VERIFIED_STEP_TYPES = frozenset(
 _UNTRUSTED_STEP_TYPES = frozenset({StepType.READ_SCREEN, StepType.SPEAK})
 
 _WORD_REGEX = re.compile(r"[^\W\d_]+")
+
+_SORT_REMINDER = "Sort the results by price first, using the 'Sort by' control."
 
 logger = logging.getLogger(__name__)
 
@@ -462,6 +465,7 @@ def decide_step(state: LoopState) -> LoopState:
         _explorer_guard_error(action)
         or _captcha_guard_error(action)
         or _shortcut_guard_error(action, state.task)
+        or _sort_guard_error(action, state)
     )
     if guard_error is not None:
         return state.model_copy(
@@ -1051,6 +1055,33 @@ def remember_run(state: LoopState) -> None:
     for fact in existing:
         if fact not in updated:
             logger.info("forgot: %s", fact)
+
+
+def _sort_guard_error(action: NextAction, state: LoopState) -> str | None:
+    """
+    Rejects, once, reading or scrolling results that should be sorted first.
+
+    Args:
+        action: The action the Brain chose.
+        state: The current loop state.
+
+    Returns:
+        The reminder to sort, or None if the decision is allowed.
+    """
+    reads = action.decision == DecisionType.READ_SCREEN or (
+        action.decision == DecisionType.PRESS_KEY
+        and action.target.strip().lower() == "pagedown"
+    )
+    wants_sort = not LOOP_SORT_WORDS.isdisjoint(extract_words(state.task))
+    can_sort = "sort by" in (state.screen_description or "").lower()
+    sorted_already = any(
+        record.step_type == StepType.CLICK and "sort" in record.summary.lower()
+        for record in state.history
+    )
+    reminded = _SORT_REMINDER in (state.error or "")
+    if reads and wants_sort and can_sort and not sorted_already and not reminded:
+        return _SORT_REMINDER
+    return None
 
 
 def _announce(task: str, language: Language) -> None:

@@ -32,8 +32,9 @@ EYES_SCREEN_DESCRIPTION_QUESTION = (
     "any pop-up, banner or dialog covering the page, and which field "
     "seems to have focus. Say clearly if a CAPTCHA or any human "
     "verification is shown (an 'I am not a robot' box, an image puzzle, "
-    "a security check). Always mention page numbers or a 'Next' page "
-    "button if visible. Do not guess what is not visible."
+    "a security check). Always mention a 'Sort by' control if visible. "
+    "Always mention page numbers or a 'Next' page button if visible. "
+    "Do not guess what is not visible."
 )
 EYES_RAW_REPLY_EXCERPT_CHARS = 300
 EYES_MAX_RATE_LIMIT_WAIT_SECONDS = 65.0
@@ -105,6 +106,7 @@ LOOP_RISKY_WORDS = frozenset(
     }
 )  # fmt: skip
 LOOP_SETTLE_SECONDS = 1.5
+LOOP_SORT_WORDS = frozenset({"cheapest", "lowest", "barato", "barata"})
 
 
 # --- Long-term memory ---
