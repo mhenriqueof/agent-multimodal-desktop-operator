@@ -96,6 +96,14 @@ python -m agent.memory.memory_cli forget NUMBER
 ```
 
 
+## Local Data
+The agent creates a `data/` folder as it runs. It is listed in `.gitignore`.
+
+* `logs/`: run history, for debugging
+* `screenshots/`: screen captures from the latest run, cleared when a new one starts
+* `memory.json`: the facts the agent remembers
+
+
 ## Safety
 An agent that controls a real computer needs limits:
 
