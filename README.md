@@ -1,7 +1,7 @@
 # Multimodal Desktop Operator
-An AI agent that takes a voice or text task, looks at the screen and operates the mouse and keyboard on Windows to complete it. Built with LangGraph, PyAutoGUI, Whisper and free-tier Groq and Gemini models.
+An AI agent that takes a voice or text task, looks at the screen and operates the mouse and keyboard on Windows to complete it. Built with LangGraph, PyAutoGUI, Whisper and free-tier GPT and Gemini models.
 
-[Demonstration video on LinkedIn](ADD_VIDEO_LINK)
+[Short demo on LinkedIn](https://lnkd.in/p/dsj9x73Y) &nbsp; · &nbsp; [Full demo on YouTube - 3 tasks](https://www.youtube.com/watch?v=Uo4OC_dwv-A)
 
 
 ## Objective
