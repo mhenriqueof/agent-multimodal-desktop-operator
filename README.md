@@ -1,7 +1,8 @@
 # Multimodal Desktop Operator
-An AI agent that takes a voice or text task, looks at the screen and operates the mouse and keyboard on Windows to complete it. Built with LangGraph, PyAutoGUI, Whisper and free-tier GPT and Gemini models.
+An AI agent that takes a voice or text task, looks at the screen and operates the mouse and keyboard
+on Windows to complete it. Built with LangGraph, PyAutoGUI, Whisper and free-tier GPT and Gemini models.
 
-[Short demo on LinkedIn](https://lnkd.in/p/dsj9x73Y) &nbsp; · &nbsp; [Full demo on YouTube - 3 tasks](https://www.youtube.com/watch?v=Uo4OC_dwv-A)
+[Short demo on LinkedIn - 1 task](https://lnkd.in/p/dsj9x73Y) &nbsp; · &nbsp; [Full demo on YouTube - 3 tasks](https://www.youtube.com/watch?v=Uo4OC_dwv-A)
 
 
 ## Objective
@@ -14,7 +15,7 @@ It is the last of a series that covered
 [audio](https://github.com/mhenriqueof/asr-voice-translator).
 
 It was also an opportunity to practice software engineering principles, including modular design,
-typed and documented code, unit testing, continuous integration and rigorous version control.
+typed and documented code, unit testing, continuous integration and structured version control.
 
 
 ## Overview
@@ -210,7 +211,9 @@ src/agent/
 
 ---
 
-This project brought vision, language and audio together with action, a first step toward the kind of
-system I want to work with. I am very happy with what I learned while building it, Now I have a bit more understanding of what current AI agents is capable of and what some of its bottlenecks are.
+This project brought vision, text and audio together with action, one more step toward the kind of
+system I want to work with. <br>
+I am very happy with what I learned while building it. Now I have a better understanding of what 
+current AI agents are capable of and what some of their bottlenecks are.
 
 Thanks!
